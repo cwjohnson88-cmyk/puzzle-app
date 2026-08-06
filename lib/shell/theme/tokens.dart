@@ -741,18 +741,55 @@ abstract final class Elevation {
       ];
 }
 
-/// One type family throughout, self-hosted (§10). Null means the platform
-/// default until the family in §14 is chosen and bundled; every reference goes
-/// through here so swapping it is a one-line change.
+/// One type family throughout, self-hosted (§10). Every reference goes through
+/// here, so the family is a one-line change.
 ///
-/// §4.40 sets the requirements for that family: a geometric grotesque with
-/// tabular figures, self-hostable, with an uncrossed `7`, a `1` with an angled
-/// flag and no foot serif, a closed `4`, near-circular bowls on 6/8/9, and a
-/// capital `I` with full top and bottom crossbars.
+/// This was `null` — the platform default — for the whole of the build so far,
+/// which meant Roboto on Android, Segoe on Windows and San Francisco on iOS.
+/// Beyond rendering differently on every platform, a neo-grotesque is precisely
+/// what §4.40 is written against: the reference apps all carry a geometric
+/// grotesque with large circular bowls, and Roboto's bowls measure 0.66
+/// wide-over-tall against [family]'s 0.79-0.87.
+///
+/// §4.40's five letterform tests, all verified against the bundled files rather
+/// than assumed:
+///
+/// * a `7` with **no crossbar** — as drawn.
+/// * a `1` with an angled flag and **no foot serif** — as drawn.
+/// * a **closed** `4` — the source face leaves it open; the bundled face
+///   carries the stem to the cap line so the counter encloses.
+/// * large, **near-circular** bowls on `6`/`8`/`9` — 0.788 / 0.802 / 0.788
+///   wide-over-tall at Bold.
+/// * a capital `I` with **full top and bottom crossbars** — added, so a lone
+///   `I` in a Word Search or Cryptogram cell cannot read as a text cursor or a
+///   grid line. Its ink is 2.27x a lowercase `l`'s.
+///
+/// Tabular figures are in the DEFAULT figures, not behind a `tnum` alternate,
+/// so a module that forgets [tabular] still cannot make digits jitter. The
+/// advance is 0.6763 em at Bold and 0.6992 em at Black — noticeably wider than
+/// the neo-grotesque it replaces, which is why anything sizing type off a digit
+/// advance reads [digitAdvanceEm] rather than carrying its own guess.
+///
+/// PuzzleSans is a modified Montserrat under the SIL OFL 1.1. Provenance,
+/// the licence and the derivation recipe: `assets/fonts/NOTICE.md`,
+/// `assets/fonts/OFL.txt`, `tool/fonts/build_puzzle_sans.py`.
 abstract final class Type {
-  static const String? family = null;
+  static const String family = 'PuzzleSans';
 
-  /// Required for grids and timers so digits do not jitter.
+  /// Cap height of a lining figure, in ems, for the bundled family. Digits are
+  /// cap-height, so the ink a screenshot measures is this times the font size —
+  /// never the font size itself. Anything solving a type size against a target
+  /// ink height needs this rather than a rule of thumb.
+  static const double capHeightEm = 0.70;
+
+  /// Advance of a tabular figure, in ems, rounded up across the weights the
+  /// chrome sets (Bold 0.6763, Black 0.6992). Over-reserving costs a point of
+  /// glyph height; under-reserving clips a two-digit number.
+  static const double digitAdvanceEm = 0.70;
+
+  /// Required for grids and timers so digits do not jitter. Belt and braces
+  /// now: the bundled family's default figures are already tabular, so this
+  /// documents the intent and keeps the guarantee if the family ever changes.
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
 
   static const TextStyle timer = TextStyle(

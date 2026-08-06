@@ -73,6 +73,11 @@ flutter:
     # Original cryptogram texts, built and checked by
     # tool/build_cryptogram_corpus.dart (spec §13).
     - assets/cryptogram_texts/
+    # The bundled family's licence, shipped inside the app because the OFL
+    # requires the licence to travel with the font. Listed as a single file, not
+    # as `assets/fonts/`, which would bundle the .ttf files a second time on top
+    # of the `fonts:` declaration below.
+    - assets/fonts/OFL.txt
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
@@ -80,22 +85,26 @@ flutter:
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
 
-  # To add custom fonts to your application, add a fonts section here,
-  # in this "flutter" section. Each entry in this list should have a
-  # "family" key with the font family name, and a "fonts" key with a
-  # list giving the asset and other descriptors for the font. For
-  # example:
-  # fonts:
-  #   - family: Schyler
-  #     fonts:
-  #       - asset: fonts/Schyler-Regular.ttf
-  #       - asset: fonts/Schyler-Italic.ttf
-  #         style: italic
-  #   - family: Trajan Pro
-  #     fonts:
-  #       - asset: fonts/TrajanPro.ttf
-  #       - asset: fonts/TrajanPro_Bold.ttf
-  #         weight: 700
+  # The one type family, self-hosted (spec §10, VISUAL_BAR §4.40). Nothing here
+  # is fetched at runtime — bundling the family is part of §1's offline promise,
+  # not just a style choice, because a font the engine has to go and get is a
+  # network call.
   #
-  # For details regarding fonts from package dependencies,
-  # see https://flutter.dev/to/font-from-package
+  # PuzzleSans is a modified Montserrat (SIL OFL 1.1). What was changed and why
+  # is in assets/fonts/NOTICE.md; the licence it ships under is
+  # assets/fonts/OFL.txt; the recipe is tool/fonts/build_puzzle_sans.py, which
+  # is design-time only and is NOT a dependency of this app.
+  #
+  # Three weights, not five. Nothing in the app sets a weight below 500, so
+  # Montserrat's Thin and Light would be dead payload. Flutter resolves each
+  # FontWeight to the nearest bundled file: w500 -> 400, w600/w700 -> 700,
+  # w800 -> 900.
+  fonts:
+    - family: PuzzleSans
+      fonts:
+        - asset: assets/fonts/PuzzleSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/PuzzleSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PuzzleSans-Black.ttf
+          weight: 900

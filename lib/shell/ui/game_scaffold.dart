@@ -123,6 +123,46 @@ class _PlayScreenState extends State<PlayScreen> {
     return 'Nicely done.';
   }
 
+  /// Drops the board's cursor, so what the trophy hands back is the finished
+  /// puzzle and not a puzzle with somebody's caret still parked in it.
+  ///
+  /// This is not tidying, it is a missing digit. Sudoku draws the selected cell
+  /// as a solid accent block and inverts its glyph to `surface`, which is the
+  /// one ink guaranteed to clear 4.5:1 on that block in both themes — and the
+  /// cell the last digit went into is still the selected cell at the instant
+  /// the puzzle completes. The celebration lifts its bitmap from that frame, so
+  /// r9c8 of the finished grid came back as `#FFFFFF` on the white card in
+  /// light theme (literally absent) and `#121212` on the `#16161A` board in
+  /// dark (1.03:1, a ghost). Eighty of the eighty-one digits the card exists to
+  /// give back (§4.14) were there and the eighty-first was not. With the cursor
+  /// gone that glyph falls through to the given/entered branch with the rest of
+  /// them, and the peer wash and same-digit tint — both of them play state, not
+  /// puzzle — leave the trophy with it.
+  ///
+  /// Reached dynamically because `boardState` is deliberately opaque to the
+  /// shell: §2 makes the registry the only seam between the two, and a shell
+  /// that imports `SudokuState` to reach one field would be a worse defect than
+  /// the one being fixed here. Three of the seven board states carry a nullable
+  /// `selected` (Sudoku, Kakuro, Cryptogram); the other four have no cursor and
+  /// this must stay a silent no-op on them rather than throwing into the middle
+  /// of a completion flow.
+  void _clearBoardCursor() {
+    final dynamic board = widget.session.boardState;
+    try {
+      if (board.selected == null) return;
+      board.selected = null;
+    } on NoSuchMethodError {
+      return; // no cursor on this board
+    } on TypeError {
+      return; // a cursor that cannot be absent
+    }
+    // Rebuilds the board with the selection gone. Safe this late: `complete()`
+    // has already run, and `GameController.flush` returns early on a finished
+    // session, so this cannot resurrect the session row the run record is about
+    // to supersede.
+    widget.session.markChanged();
+  }
+
   Future<void> _showCompletion() async {
     final services = ServicesScope.of(context);
     final module = widget.module;
@@ -132,6 +172,12 @@ class _PlayScreenState extends State<PlayScreen> {
     // Lifted before the celebration is pushed, while the board is unarguably
     // the thing on screen. Best effort: a null trophy drops the card and
     // nothing else (see BoardTrophy.capture).
+    //
+    // The cursor goes first and the capture then waits for the board to stop
+    // moving, so the bitmap is of a still, finished puzzle. That wait is also
+    // §3.3's pre-beat made literal: the last digit lands, the board goes quiet,
+    // and only then does the world change colour.
+    _clearBoardCursor();
     final trophy = await BoardTrophy.capture(
       boundaryKey: _boardKey,
       pixelRatio: MediaQuery.devicePixelRatioOf(context),

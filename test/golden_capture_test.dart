@@ -34,8 +34,15 @@ import 'package:puzzle_app/shell/session/session_repository.dart';
 /// `flutter test` ships a test font that draws every glyph as a filled box, so
 /// an un-prepared golden shows black bars where the words are and empty squares
 /// where the icons are — fine for diffing, useless for judging how something
-/// looks. These are the same faces the app gets on Android, where `Type.family`
-/// being null resolves to Roboto.
+/// looks.
+///
+/// `Type.family` is no longer null, so the family the app actually sets has to
+/// be loaded here too, straight off disk from `assets/fonts/`. Without it every
+/// capture in this file would go back to drawing black bars — `ThemeData`
+/// applies `Type.family` to the whole app, so it is not just the styled text
+/// that would be lost. Roboto stays loaded as the fallback face for any glyph
+/// the bundled family does not carry, which is what the engine does in
+/// production too.
 /// Joins path segments with the platform separator.
 ///
 /// Deliberately hand-rolled: `package:path` is a transitive dependency here,
@@ -61,10 +68,10 @@ Future<void> loadRealFonts() async {
     );
   }
 
-  Future<void> load(String family, List<String> files) async {
+  Future<void> load(String family, String from, List<String> files) async {
     final loader = FontLoader(family);
     for (final f in files) {
-      final file = File(_join(dir.path, [f]));
+      final file = File(_join(from, [f]));
       if (!file.existsSync()) throw StateError('missing font ${file.path}');
       loader.addFont(
         file.readAsBytes().then((b) => ByteData.view(Uint8List.fromList(b).buffer)),
@@ -73,12 +80,22 @@ Future<void> loadRealFonts() async {
     await loader.load();
   }
 
-  await load('Roboto', [
+  await load('Roboto', dir.path, [
     'roboto-regular.ttf',
     'roboto-medium.ttf',
     'roboto-bold.ttf',
   ]);
-  await load('MaterialIcons', ['materialicons-regular.otf']);
+  await load('MaterialIcons', dir.path, ['materialicons-regular.otf']);
+
+  // The bundled family, read off disk rather than through `rootBundle`: asset
+  // loads via the test binding never complete after the first `testWidgets`
+  // case (see CLAUDE.md), and this has to be reliable in `setUpAll`. The three
+  // weights and the family name must stay in step with pubspec.yaml.
+  await load('PuzzleSans', _join('assets', ['fonts']), [
+    'PuzzleSans-Regular.ttf',
+    'PuzzleSans-Bold.ttf',
+    'PuzzleSans-Black.ttf',
+  ]);
 }
 
 void main() {

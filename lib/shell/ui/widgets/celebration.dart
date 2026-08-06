@@ -3,7 +3,15 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
-    show MatrixUtils, RenderBox, RenderCustomPaint, RenderObject, RenderRepaintBoundary;
+    show
+        MatrixUtils,
+        RenderBox,
+        RenderCustomPaint,
+        RenderDecoratedBox,
+        RenderImage,
+        RenderObject,
+        RenderParagraph,
+        RenderRepaintBoundary;
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../../theme/tokens.dart';
@@ -90,6 +98,22 @@ class BoardTrophy {
   /// the content scan has stopped at the outermost digits.
   static const double _snapSlack = 1.6;
 
+  /// The most frames [capture] will wait for the board to stop moving.
+  ///
+  /// The board is mid-transition at the instant the puzzle completes: the cell
+  /// the last mark landed in is easing between fills over [Motion.traverse]
+  /// and its glyph is squash-settling over [Motion.settle]. A bitmap lifted
+  /// from the first frame after that catches both halfway, and half a
+  /// transition is exactly what the card would then hand back — a fill that
+  /// has not arrived under ink that has already changed to match it.
+  ///
+  /// 24 frames is 400 ms at 60 Hz, comfortably past the longest board
+  /// transition in the app. It is a ceiling and not a wait: a board that has
+  /// already settled costs one frame, which is what this always cost. Bounded
+  /// so that a board which never stops moving cannot hold the celebration back
+  /// — the trophy is worth one frame of patience and not one frame more.
+  static const int _settleFrames = 24;
+
   /// Best effort, always. A celebration that cannot show the board is worth
   /// enormously more than a celebration that fails to appear, so every failure
   /// path here returns null and the surface simply drops the card.
@@ -106,8 +130,16 @@ class BoardTrophy {
   }) async {
     try {
       // The boundary has to have finished painting before it can be
-      // rasterised, and the completion tick lands mid-frame.
-      await WidgetsBinding.instance.endOfFrame;
+      // rasterised, and the completion tick lands mid-frame. It also has to
+      // have finished MOVING — see [_settleFrames]. `transientCallbackCount`
+      // is the count of live ticker callbacks, so it reaching zero is the
+      // whole tree saying it has nothing left to animate, which is a stronger
+      // and cheaper statement than any board could make about itself.
+      final binding = WidgetsBinding.instance;
+      for (var i = 0; i < _settleFrames; i++) {
+        await binding.endOfFrame;
+        if (binding.transientCallbackCount == 0) break;
+      }
       final object = boundaryKey.currentContext?.findRenderObject();
       if (object is! RenderRepaintBoundary || !object.hasSize) return null;
 
@@ -138,6 +170,39 @@ class BoardTrophy {
     }
   }
 
+  /// Whether this render object put a mark on the board, as opposed to merely
+  /// occupying space on it.
+  ///
+  /// The distinction is the whole of the crop. "A box with no children" is an
+  /// appealing proxy for "something is drawn here" and it is a wrong one, in
+  /// two ways that both fire on a finished Sudoku:
+  ///
+  /// * A digit with all nine placed **leaves the pad**, and its slot stays
+  ///   behind as a `SizedBox.shrink`. A `SizedBox` inside a `GridView` is
+  ///   handed the tile's own TIGHT constraints, and tight constraints beat the
+  ///   box's own — so `shrink` is not 0x0 there, it is a full-size, entirely
+  ///   invisible leaf. Nine of them tiled the slab and bridged the very gap
+  ///   between the grid and the erase key that the block scan below exists to
+  ///   find, which is how the trophy card came back as a grid, 300 logical
+  ///   pixels of empty gold, and one lonely eraser.
+  /// * The pad sits in a scrollable, and a scrollable on Android wraps its
+  ///   viewport in a `GlowingOverscrollIndicator` — a `CustomPaint` spanning
+  ///   the whole viewport that draws nothing at all until you drag past the
+  ///   end. A second bridge across the same gap.
+  ///
+  /// Paragraphs, images, decorations and painters do draw. A `CustomPaint`
+  /// with a **child** is a decorator wrapped around other content — its own
+  /// painter is as likely to be that overscroll glow as anything — so only a
+  /// childless one counts. Every board painter in this app is childless
+  /// (Kakuro's clue wedges, Jigsaw's mat and tray pieces); the one that is not
+  /// is Sudoku's grid-line overlay, whose exact rectangle is already carried
+  /// by the eighty-one cell decorations underneath it.
+  static bool _marks(RenderBox node) =>
+      node is RenderParagraph ||
+      node is RenderImage ||
+      node is RenderDecoratedBox ||
+      (node is RenderCustomPaint && node.child == null);
+
   /// The part of the play surface that is actually the finished puzzle, in
   /// logical pixels relative to [root].
   ///
@@ -145,7 +210,8 @@ class BoardTrophy {
   /// has left the pad, so the box would stretch from the top of the grid down
   /// to the one key still standing — the eraser — and hand back a grid with a
   /// lonely button floating beneath it. Grouping content into vertical blocks
-  /// and keeping the heaviest picks the puzzle and drops the leftovers.
+  /// and keeping the heaviest picks the puzzle and drops the leftovers, which
+  /// only works if "content" means [_marks] and nothing else.
   static Rect? _contentRect(RenderRepaintBoundary root) {
     final bounds = Offset.zero & root.size;
     final content = <Rect>[]; // things that draw
@@ -162,11 +228,9 @@ class BoardTrophy {
         if (rect.overlaps(bounds) && rect.width > 1 && rect.height > 1) {
           final visible = rect.intersect(bounds);
           frames.add(visible);
-          var children = 0;
-          node.visitChildren((_) => children++);
-          // A leaf is a glyph, a fill or a painter: something that put marks
-          // on the board. Everything above it is layout.
-          if (children == 0 || node is RenderCustomPaint) content.add(visible);
+          // Every box is a candidate frame for the snap-out below; only the
+          // ones that actually draw are content.
+          if (_marks(node)) content.add(visible);
         }
       }
       node.visitChildren(walk);
@@ -479,6 +543,7 @@ class _CelebrationSurfaceState extends State<CelebrationSurface>
                       stars: widget.stars!,
                       ink: id.onField,
                       muted: id.onFieldMuted,
+                      field: id.field,
                       size: compact ? 28 : 40,
                     ),
                     SizedBox(height: gap),
@@ -784,6 +849,12 @@ class _SecondaryButton extends StatelessWidget {
 
 /// The finished board on a white card with one soft shadow — the single thing
 /// in this app allowed to cast (§5.1).
+///
+/// The card has no size of its own: it is a [Space.md] frame drawn around
+/// whatever shape [BoardTrophy.source] turned out to be, so a square grid
+/// arrives as a square card and a wide one as a wide card. That only reads as
+/// snug if the crop is honest — a crop carrying dead space carries it into the
+/// card as well, and the card cannot tell the difference.
 class _TrophyCard extends StatelessWidget {
   final Animation<double> animation;
   final BoardTrophy trophy;
@@ -872,6 +943,10 @@ class _CelebrationStars extends StatelessWidget {
   final int stars;
   final Color ink;
   final Color muted;
+
+  /// The field the stars are standing on. Only the lit facet uses it, and only
+  /// through [_facetMix] — see [_StarPainter].
+  final Color field;
   final double size;
 
   const _CelebrationStars({
@@ -879,6 +954,7 @@ class _CelebrationStars extends StatelessWidget {
     required this.stars,
     required this.ink,
     required this.muted,
+    required this.field,
     required this.size,
   });
 
@@ -887,8 +963,25 @@ class _CelebrationStars extends StatelessWidget {
   /// either way — anything above 1.25 reads as a reward chest.
   static const double _thirdStarExtraPeak = 0.022;
 
+  /// How far the lit facet of an earned star travels from its ink toward the
+  /// field it is lying on.
+  ///
+  /// A flat [GameIdentity.onField] silhouette is legible and reads as
+  /// unfinished — the reference win screens draw a struck object with a lit
+  /// side and an edge, not a stencil. Mixing the two colours the surface
+  /// already owns is what makes one rule serve all seven fields: `onField` is
+  /// guaranteed >= 4.5:1 against `field` (§2.2), so a third of the way between
+  /// them is always a real step away from the body and still well clear of the
+  /// field behind it. On Sudoku's gold that is a warm bronze on near-black; on
+  /// Nonogram's violet it is a pale lilac on white. Lit from the left in both.
+  ///
+  /// Derived from tokens rather than declared as one: it is a shading rule,
+  /// not a colour, and a new game identity gets its facet for free.
+  static const double _facetMix = 0.34;
+
   @override
   Widget build(BuildContext context) {
+    final facet = Color.lerp(ink, field, _facetMix)!;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -917,6 +1010,7 @@ class _CelebrationStars extends StatelessWidget {
                 painter: _StarPainter(
                   filled: i < stars,
                   color: i < stars ? ink : muted,
+                  facet: facet,
                 ),
               ),
             ),
@@ -926,11 +1020,22 @@ class _CelebrationStars extends StatelessWidget {
   }
 }
 
+/// An earned star is drawn as a struck object, not a stencil: a body in the
+/// field's ink, a bevel around it, and the left half lit. Unearned stays the
+/// outline it was — an empty socket has nothing to catch the light.
 class _StarPainter extends CustomPainter {
   final bool filled;
   final Color color;
 
-  const _StarPainter({required this.filled, required this.color});
+  /// The lit tone, mixed from the two colours this surface already owns. See
+  /// `_CelebrationStars._facetMix`.
+  final Color facet;
+
+  const _StarPainter({
+    required this.filled,
+    required this.color,
+    required this.facet,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -945,21 +1050,46 @@ class _StarPainter extends CustomPainter {
     }
     path.close();
 
-    final paint = Paint()..color = color;
-    if (filled) {
-      paint.style = PaintingStyle.fill;
-    } else {
-      paint
+    if (!filled) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = Strokes.rule
+          ..strokeJoin = StrokeJoin.round,
+      );
+      return;
+    }
+
+    // The bevel goes down FIRST, as a centred stroke: the fill that follows
+    // covers its inner half, so exactly half a rule's width of the lit tone is
+    // left standing outside the silhouette. That is the edge definition — the
+    // shape stops being a hole cut in the field and starts being a thing lying
+    // on it — and it costs the star no size, because a centred stroke grows
+    // the mark by one pixel rather than the layout by anything.
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = facet
         ..style = PaintingStyle.stroke
         ..strokeWidth = Strokes.rule
-        ..strokeJoin = StrokeJoin.round;
-    }
-    canvas.drawPath(path, paint);
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(path, Paint()..color = color);
+
+    // No second tone across the face. A struck-medal facet was tried here — the
+    // left half repainted in `facet`, clipped at the vertical axis — and it read
+    // as a HALF STAR, because a straight chord down the centre of a five-point
+    // star is how half a star is drawn everywhere a rating appears. Three
+    // earned stars under "A perfect run." came out looking like one and a half.
+    // The rim stroke above is all the definition the shape needs; the face
+    // stays one flat tone.
   }
 
   @override
   bool shouldRepaint(_StarPainter old) =>
-      old.filled != filled || old.color != color;
+      old.filled != filled || old.color != color || old.facet != facet;
 }
 
 // ------------------------------------------------------------ field + confetti

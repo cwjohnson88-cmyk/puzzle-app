@@ -8,141 +8,53 @@ import '../../shell/theme/tokens.dart';
 import 'sudoku_module.dart';
 import 'sudoku_solver.dart';
 
-/// Pencil-mode toggle for the shell's per-game action slot (§11.5).
-class SudokuPencilToggle extends StatefulWidget {
+/// The shell's per-game action slot (§11.5) — deliberately empty now.
+///
+/// Undo, Erase and the pencil toggle used to be three stock [IconButton]s in
+/// the white app bar above the board. good-sudoku/00.png has *nothing* above
+/// its board and puts every control inside the saturated slab — Undo, the two
+/// pencils, the cross-out and Hint stacked in a column beside the 3x3 — which
+/// is also what §4.39 asks for: the board keeps the screen and the controls
+/// colour-block into one region beneath it. Three grey Material glyphs
+/// floating on white scaffold were the last piece of stock chrome on this
+/// surface, and at 375 px they were also the smallest targets on it.
+///
+/// They now live on the gold slab as [_ToolKey]s; see [_NumberPad._tools].
+/// These three classes stay because `SudokuModule.buildActions` names them and
+/// that file is not this surface's to edit — each builds nothing, so the bar
+/// is left with back, the level name, the clock and the overflow. When the
+/// module is next touched, delete `buildActions` and these three with it.
+class SudokuPencilToggle extends StatelessWidget {
   final GameSession session;
 
   const SudokuPencilToggle({super.key, required this.session});
 
   @override
-  State<SudokuPencilToggle> createState() => _SudokuPencilToggleState();
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-class _SudokuPencilToggleState extends State<SudokuPencilToggle> {
-  SudokuState get _state => widget.session.boardState as SudokuState;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = PuzzleTokens.of(context);
-    final on = _state.pencilMode;
-    return IconButton(
-      tooltip: on ? 'Pencil marks on' : 'Pencil marks off',
-      isSelected: on,
-      icon: Icon(
-        on ? Icons.edit : Icons.edit_outlined,
-        color: on ? t.accent : null,
-      ),
-      onPressed: () {
-        setState(() => _state.pencilMode = !on);
-        widget.session.markChanged();
-      },
-    );
-  }
-}
-
-/// Erase button for the shell's per-game action slot (§11.5).
+/// See [SudokuPencilToggle]: erase moved onto the slab.
 ///
-/// The number pad has always carried a backspace key, but it is the tenth key
-/// in a grid of ten and players do not find it. A wrong entry left on the board
-/// silently corrupts every deduction that follows it, so getting rid of one has
-/// to be the easiest thing on the screen, not the best hidden.
-class SudokuEraseButton extends StatefulWidget {
+/// It carries the board's only backspace glyph now. The pad used to draw one
+/// as a full-width bar under the digits *and* the app bar drew a second one
+/// four inches above it, which is the same mark twice on one screen.
+class SudokuEraseButton extends StatelessWidget {
   final GameSession session;
 
   const SudokuEraseButton({super.key, required this.session});
 
   @override
-  State<SudokuEraseButton> createState() => _SudokuEraseButtonState();
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-class _SudokuEraseButtonState extends State<SudokuEraseButton> {
-  SudokuState get _state => widget.session.boardState as SudokuState;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.session.addListener(_onChanged);
-  }
-
-  @override
-  void dispose() {
-    widget.session.removeListener(_onChanged);
-    super.dispose();
-  }
-
-  void _onChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = PuzzleTokens.of(context);
-    final enabled = _state.canEraseSelected && !widget.session.isComplete;
-    return IconButton(
-      key: const ValueKey('sudoku-erase'),
-      tooltip: 'Erase',
-      icon: Icon(
-        Icons.backspace_outlined,
-        color: enabled ? null : t.textDisabled,
-      ),
-      onPressed: enabled
-          ? () {
-              _state.eraseSelected();
-              widget.session.markChanged();
-            }
-          : null,
-    );
-  }
-}
-
-/// Undo button for the shell's per-game action slot (§11.5).
-class SudokuUndoButton extends StatefulWidget {
+/// See [SudokuPencilToggle]: undo moved onto the slab.
+class SudokuUndoButton extends StatelessWidget {
   final GameSession session;
 
   const SudokuUndoButton({super.key, required this.session});
 
   @override
-  State<SudokuUndoButton> createState() => _SudokuUndoButtonState();
-}
-
-class _SudokuUndoButtonState extends State<SudokuUndoButton> {
-  SudokuState get _state => widget.session.boardState as SudokuState;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.session.addListener(_onChanged);
-  }
-
-  @override
-  void dispose() {
-    widget.session.removeListener(_onChanged);
-    super.dispose();
-  }
-
-  void _onChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = PuzzleTokens.of(context);
-    final enabled = _state.canUndo && !widget.session.isComplete;
-    return IconButton(
-      key: const ValueKey('sudoku-undo'),
-      tooltip: 'Undo',
-      icon: Icon(
-        Icons.undo,
-        color: enabled ? null : t.textDisabled,
-      ),
-      onPressed: enabled
-          ? () {
-              _state.undo();
-              widget.session.markChanged();
-            }
-          : null,
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 /// [c] at [factor] of its own alpha.
@@ -153,6 +65,34 @@ class _SudokuUndoButtonState extends State<SudokuUndoButton> {
 /// away. Every wash below stays inside §2.5's quiet band (1.0-1.35:1 on the
 /// board) in both themes.
 Color _fade(Color c, double factor) => c.withValues(alpha: c.a * factor);
+
+/// The middle tier of the selection hierarchy: every other copy of the digit
+/// the player is holding.
+///
+/// It has to be a clear step louder than [PuzzleTokens.peerWash] and still sit
+/// under §2.5's 1.35:1 ceiling, and those two demands land on different numbers
+/// in the two themes because [PuzzleTokens.accentMuted] is not the same strength
+/// in both — 0.14 over white, 0.20 over the dark board.
+///
+/// Measured against the board, across all six accents of each theme:
+///
+/// - Light: full `accentMuted` is **1.234-1.257:1** — comfortably inside the
+///   band and a real step above `peerWash`'s 1.132:1. It used to be scaled to
+///   0.75, which measured 1.17:1 against that same 1.13:1, i.e. the two tiers
+///   were the same whisper and the same-digit highlight did nothing.
+/// - Dark: full `accentMuted` measures **1.444-1.517:1**, which is inside
+///   §4.28's forbidden 1.4-6:1 band and therefore not available at any accent.
+///   0.75 measures 1.291-1.347:1 against a peer wash of 1.097:1 — already two
+///   obviously separate steps, and the most the dark board's ceiling allows.
+///
+/// The board is asked which theme it is rather than [Theme], because the wash is
+/// composited onto the board and that is the surface the numbers were measured
+/// against. Only ever called for the handful of cells that hold the selected
+/// digit, never for all 81.
+Color _sameDigitWash(PuzzleTokens t) => _fade(
+      t.accentMuted,
+      t.board.computeLuminance() > 0.5 ? 1.0 : 0.75,
+    );
 
 class SudokuBoard extends StatefulWidget {
   final SudokuModule module;
@@ -279,6 +219,15 @@ class _SudokuBoardState extends State<SudokuBoard> {
     widget.session.markChanged();
   }
 
+  /// One path for the pencil toggle, whether it arrives from the slab key or
+  /// from the space bar. It used to exist twice — once inline in [_onKey] and
+  /// once inside the app-bar widget's own [State] — which is how the two ended
+  /// up able to disagree about which of them owned the mode.
+  void _togglePencil() {
+    setState(() => _state.pencilMode = !_state.pencilMode);
+    widget.session.markChanged();
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -318,8 +267,7 @@ class _SudokuBoardState extends State<SudokuBoard> {
     }
 
     if (key == LogicalKeyboardKey.space) {
-      setState(() => _state.pencilMode = !_state.pencilMode);
-      widget.session.markChanged();
+      _togglePencil();
       return KeyEventResult.handled;
     }
 
@@ -381,8 +329,17 @@ class _SudokuBoardState extends State<SudokuBoard> {
             tokens: t,
             vertical: wide,
             reduced: reduced,
+            // Undo and erase go dead rather than disappearing, so the column
+            // never shuffles under a thumb (§4.31). Both are pointless once
+            // the puzzle is solved, which is the same rule the app-bar
+            // buttons used to apply.
+            canUndo: _state.canUndo && !widget.session.isComplete,
+            canErase: _state.canEraseSelected && !widget.session.isComplete,
+            pencilOn: _state.pencilMode,
             onDigit: _enter,
             onErase: _erase,
+            onUndo: _undo,
+            onPencil: _togglePencil,
           );
 
           if (wide) {
@@ -449,10 +406,13 @@ class _SudokuBoardState extends State<SudokuBoard> {
 /// below the store banner and the yellow slab is the other 43%.
 const double _boardShareOfHeight = 0.60;
 
-/// And the slab never gets less than this, whatever the board would like. Three
-/// rows of keys plus an erase bar plus their gutters need 224 logical pixels
+/// And the slab never gets less than this, whatever the board would like.
+/// Three rows of keys and the two gutters between them need 164 logical pixels
 /// before a key drops under §4.35's 44 dp target, and the slab's own padding is
-/// on top of that.
+/// on top of that. The margin above that floor is deliberate: it is what lets
+/// the keys grow toward square on a tall phone instead of leaving a band of
+/// empty gold, and it is unchanged from when an erase bar lived down here, so
+/// dropping the bar did not move the board by a pixel at 375x812.
 const double _slabFloor = 260;
 
 /// The one region every control lives in (§4.39).
@@ -707,39 +667,62 @@ class _CellState extends State<_Cell> {
     // If the shell is going to count it, the board has to show it.
     final isWrong = !given && value != 0 && value != state.solution[index];
 
-    // Four tiers, and every one of them is a whisper except the selected cell:
-    // §2.5's bimodal rule says board state sits at 1.0-1.35:1 and content at
-    // 12-21:1, with nothing in between. Ordered loudest first.
+    // Selection is one hue at three intensities, and the tiers are separated by
+    // real distance rather than by a hairline (§4.27). sudoku-com/01.png does
+    // exactly this — selected cell, matching digits, peer row/column/box — with
+    // three tints of one blue and no borders anywhere:
+    //
+    //   selected    solid [accent]      6.42-8.86:1 light / 7.90-9.60:1 dark
+    //   same digit  [_sameDigitWash]    1.23-1.26:1 light / 1.29-1.35:1 dark
+    //   peers       [peerWash]          1.13:1 light / 1.10:1 dark
+    //
+    // The active cell used to be `accentMuted` plus a 1.5 px ring, which put it
+    // within 0.05 of the peer wash flooding its own row, column and box — the
+    // border was carrying 100% of "where is my cursor", and on a phone-sized
+    // capture you had to hunt the board for it. A solid fill leaves §2.5's
+    // forbidden 1.4-6:1 band on the OTHER side, so the bimodal rule still
+    // holds: board state is either a whisper or it is louder than the ink.
+    // Ordered loudest first.
     final Color background;
-    if (isSelected) {
-      background = t.accentMuted;
+    if (isSelected && !isWrong) {
+      background = t.accent;
     } else if (_pressed) {
       background = t.pressWash;
     } else if (isWrong) {
       // A duplicate of a wrong digit gets the stronger stain; a lone wrong
       // digit still gets one, because that is the common case and it used to
       // look exactly like a correct answer.
+      //
+      // This outranks selection, and that is deliberate: red means WRONG, and
+      // an accent fill would either bury the stain or force the digit off
+      // [error] — measured, the light error red against the six light accents
+      // is 1.00 / 1.02 / 1.08 / 1.10 / 1.19 / 1.36:1, so on four of the six the
+      // red digit would be literally invisible on the fill. The selected wrong
+      // cell keeps the ring instead (see below).
       background = widget.conflicts.contains(index)
           ? _fade(t.error, 0.16)
           : _fade(t.error, 0.08);
     } else if (sameDigit) {
-      // Every other copy of the digit you are holding: accent-hued like the
-      // selection, one step quieter (~1.17:1 light), so the three tiers read as
-      // one hue at three intensities the way sudoku-com/01.png does, and the
-      // neutral peer wash below stays a separate idea in a separate hue.
-      background = _fade(t.accentMuted, 0.75);
+      background = _sameDigitWash(t);
     } else if (inScope) {
       background = t.peerWash;
     } else {
       background = t.cellEmpty;
     }
 
-    // The second half of two-tier selection (§4.27). The peers get a wash; the
-    // active cell gets the wash AND a ring in the accent itself, so it is
-    // unmistakable from across the room without a mid-contrast fill that would
-    // fight the digit sitting on it. Drawn as a foreground decoration, so it
-    // costs the cell's content no space and nothing reflows when it appears.
-    final ring = isSelected ? t.accent : _fade(t.accent, 0);
+    // The ring survives in exactly one place: the cell that is selected AND
+    // wrong, which is the one cell the accent fill above cannot claim. It is
+    // also the only cell that still needs a ring — the red stain already makes
+    // it the loudest thing on the board, so the ring is not answering "where am
+    // I", only "which of my mistakes is armed", which matters the moment there
+    // are two of them and erase acts on one. Everywhere else the fill does the
+    // work and there is no border at all, as in sudoku-com/01.png.
+    //
+    // Still drawn as a foreground decoration and still present as a transparent
+    // border when it is off, so it costs the cell's content no space, nothing
+    // reflows when it appears, and the AnimatedContainer has something to
+    // interpolate rather than a null to snap through.
+    final ring = isSelected && isWrong ? t.accent : _fade(t.accent, 0);
 
     // Red means one thing and one thing only: THIS digit is wrong.
     //
@@ -751,11 +734,22 @@ class _CellState extends State<_Cell> {
     // it sat in the same row, and the board called them both wrong. That
     // reads, correctly, as the game not knowing its own answer, and it poisons
     // everything the player deduces next.
+    //
+    // So it is tested FIRST, ahead of the selection's inverted ink. A given can
+    // never be wrong (`isWrong` requires `!given`), so moving the test up the
+    // chain changes nothing about which cells are red — it only guarantees that
+    // selecting a mistake in order to erase it can never wash the red off it.
     final Color textColor;
-    if (given) {
-      textColor = t.textPrimary;
-    } else if (isWrong) {
+    if (isWrong) {
       textColor = t.error;
+    } else if (isSelected) {
+      // Inverted, because the cell underneath is now a solid accent block.
+      // [surface] is the one ink guaranteed to clear 4.5:1 on it in both
+      // themes — white on the light accents is 6.42-8.86:1, near-black on the
+      // dark ones is 8.21-9.97:1 — and it costs no new token.
+      textColor = t.surface;
+    } else if (given) {
+      textColor = t.textPrimary;
     } else {
       textColor = t.accent;
     }
@@ -790,7 +784,11 @@ class _CellState extends State<_Cell> {
       content = _PencilMarks(
         mask: state.pencil[index],
         side: widget.side,
-        color: t.textSecondary,
+        // Candidates invert on the selected cell for the same reason the digit
+        // does, and this is the common case rather than an edge one — a cell
+        // you have pencilled into is exactly the cell you come back and tap.
+        // [textSecondary] on a solid accent block is unreadable in both themes.
+        color: isSelected ? t.surface : t.textSecondary,
       );
     }
 
@@ -967,16 +965,26 @@ class _NumberPad extends StatelessWidget {
   final PuzzleTokens tokens;
   final bool vertical;
   final bool reduced;
+  final bool canUndo;
+  final bool canErase;
+  final bool pencilOn;
   final ValueChanged<int> onDigit;
   final VoidCallback onErase;
+  final VoidCallback onUndo;
+  final VoidCallback onPencil;
 
   const _NumberPad({
     required this.state,
     required this.tokens,
     required this.vertical,
     required this.reduced,
+    required this.canUndo,
+    required this.canErase,
+    required this.pencilOn,
     required this.onDigit,
     required this.onErase,
+    required this.onUndo,
+    required this.onPencil,
   });
 
   /// How many of each digit are still genuinely missing.
@@ -1016,32 +1024,24 @@ class _NumberPad extends StatelessWidget {
           SizedBox.shrink(key: ValueKey('sudoku-pad-done-$d')),
     ];
 
-    final erase = _PadButton(
-      key: const ValueKey('sudoku-pad-erase'),
-      // The mark this key makes is the removal of a digit, and the shell's
-      // erase button already draws that with this glyph (§4.37) — one icon
-      // for one action, in one family. It used to be a bare '⌫' character,
-      // which renders as an empty tofu box in any face that lacks it.
-      icon: Icons.backspace_outlined,
-      tokens: tokens,
-      badge: null,
-      reduced: reduced,
-      onTap: onErase,
-    );
-
     if (vertical) {
-      // Landscape: the same 3x3 block and the same bar under it, at a fixed
-      // key size, because the slab beside a landscape board has height to
+      // Landscape: the same 3x3 block and the same tool column beside it, at a
+      // fixed key size, because the slab beside a landscape board has height to
       // spare and no reason to stretch.
       const keySide = 56.0;
+      final toolWidth = math.max(keySide * _toolOfKey, Space.touchTarget);
+      const blockSide = keySide * 3 + _padGutter * 2;
       return SizedBox(
-        width: keySide * 3 + _padGutter * 2,
-        child: Column(
+        width: toolWidth + _padGutter + blockSide,
+        child: Row(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _tools(width: toolWidth, height: keySide),
+            const SizedBox(width: _padGutter),
             SizedBox(
-              height: keySide * 3 + _padGutter * 2,
+              width: blockSide,
+              height: blockSide,
               child: GridView.count(
                 crossAxisCount: 3,
                 physics: const NeverScrollableScrollPhysics(),
@@ -1050,8 +1050,6 @@ class _NumberPad extends StatelessWidget {
                 children: digits,
               ),
             ),
-            const SizedBox(height: _padGutter),
-            SizedBox(height: Space.touchTarget, child: erase),
           ],
         ),
       );
@@ -1062,60 +1060,332 @@ class _NumberPad extends StatelessWidget {
     // fills a slab this tall with keys instead of air. Five columns on a 375
     // phone left 62 dp of key width and no way to spend the height.
     //
-    // Erase gets the full width beneath the block rather than sitting as the
-    // tenth key of ten, which is exactly where players failed to find it.
+    // The tools stand in a narrow column on the LEFT of that box, exactly as
+    // good-sudoku/00.png stacks Undo, its two pencils, the cross-out and Hint
+    // beside its own 3x3. Erase no longer gets a bar of its own beneath the
+    // digits: it is one of the three tools now, and the bar was drawing a
+    // second backspace glyph on a screen that already had one in the app bar.
     return LayoutBuilder(
       builder: (context, constraints) {
         // Size is computed, not guessed. A fixed 116 clipped the bottom row of
         // keys on a 360 dp phone; a fixed anything is wrong when the slab is
         // whatever the board did not take.
-        final widthLimit = (constraints.maxWidth - _padGutter * 2) / 3;
-        // Height budget: three key rows, two gutters between them, one gutter
-        // above the erase bar, and the bar itself.
+        //
+        // Width first, because the row is what is tight: three digit columns,
+        // one tool column at [_toolOfKey] of their width, and a gutter between
+        // every neighbouring pair.
         const gutters = _padGutter * 3;
-        const budget = 3 + _eraseOfKey;
-        var keyHeight = math.min(
-          widthLimit / _padAspect,
-          (constraints.maxHeight - gutters) / budget,
-        );
-        var eraseHeight = keyHeight * _eraseOfKey;
-        if (eraseHeight < Space.touchTarget) {
-          // The bar has a floor and the keys yield to it, never the other way
-          // round — a control below the touch target is not a control.
-          eraseHeight = Space.touchTarget;
-          keyHeight = math.min(
-            keyHeight,
-            (constraints.maxHeight - gutters - eraseHeight) / 3,
-          );
+        var keyWidth = (constraints.maxWidth - gutters) / (3 + _toolOfKey);
+        var toolWidth = keyWidth * _toolOfKey;
+        if (toolWidth < Space.touchTarget) {
+          // The tool column has a floor and the digits yield to it, never the
+          // other way round — a control below the touch target is not a
+          // control (§4.35). Only bites below about 340 dp of slab width.
+          toolWidth = Space.touchTarget;
+          keyWidth = (constraints.maxWidth - gutters - toolWidth) / 3;
+        }
+        keyWidth = math.max(keyWidth, 1.0);
+
+        // Then height: three rows and the two gutters between them.
+        final heightLimit = (constraints.maxHeight - _padGutter * 2) / 3;
+        var keyHeight = math.min(keyWidth / _padAspect, heightLimit);
+        if (heightLimit > keyHeight) {
+          // A slab with height to spare spends it on the keys rather than
+          // leaving a band of empty gold — but a key never grows past square,
+          // because a column of towers is what [_padAspect] exists to stop.
+          keyHeight = math.min(heightLimit, keyWidth);
         }
         keyHeight = math.max(keyHeight, 1.0);
-        final keyWidth = keyHeight * _padAspect;
 
         return Center(
           child: SizedBox(
-            width: keyWidth * 3 + _padGutter * 2,
-            height: keyHeight * 3 + gutters + eraseHeight,
-            child: Column(
+            width: toolWidth + keyWidth * 3 + gutters,
+            height: keyHeight * 3 + _padGutter * 2,
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  height: keyHeight * 3 + _padGutter * 2,
+                _tools(width: toolWidth, height: keyHeight),
+                const SizedBox(width: _padGutter),
+                Expanded(
                   child: GridView.count(
                     crossAxisCount: 3,
                     physics: const NeverScrollableScrollPhysics(),
                     mainAxisSpacing: _padGutter,
                     crossAxisSpacing: _padGutter,
-                    childAspectRatio: _padAspect,
+                    childAspectRatio: keyWidth / keyHeight,
                     children: digits,
                   ),
                 ),
-                const SizedBox(height: _padGutter),
-                SizedBox(height: eraseHeight, child: erase),
               ],
             ),
           ),
         );
       },
+    );
+  }
+
+  /// The left-hand tool column (§4.39), one key per row of the 3x3 beside it.
+  ///
+  /// Order is good-sudoku/00.png's: the abstract function on top, then the
+  /// control that changes what a tap writes, then the destructive one at the
+  /// bottom and furthest from the digits.
+  Widget _tools({required double width, required double height}) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // §4.37: the two abstract functions in the reference toolbar ("Undo",
+        // "Hint") are labelled with WORDS, and only the keys that make a mark
+        // are labelled with that mark. Undo leaves no mark, so no glyph can
+        // honestly stand for it — a curly arrow is a picture of the idea, not
+        // of the result. It gets the word, as good-sudoku's does.
+        _ToolKey(
+          buttonKey: const ValueKey('sudoku-undo'),
+          tokens: tokens,
+          reduced: reduced,
+          width: width,
+          height: height,
+          label: 'Undo',
+          tooltip: 'Undo',
+          onTap: canUndo ? onUndo : null,
+        ),
+        const SizedBox(height: _padGutter),
+        _ToolKey(
+          buttonKey: const ValueKey('sudoku-pencil'),
+          tokens: tokens,
+          reduced: reduced,
+          width: width,
+          height: height,
+          icon: pencilOn ? Icons.edit : Icons.edit_outlined,
+          // §4.37 again, from the other side: this key DOES make a mark, so it
+          // is drawn in the colour of the mark it makes. [_PencilMarks] draws
+          // candidates in [PuzzleTokens.textSecondary]; so does the pencil.
+          markColor: tokens.textSecondary,
+          toggle: pencilOn,
+          tooltip: pencilOn ? 'Pencil marks on' : 'Pencil marks off',
+          onTap: onPencil,
+        ),
+        const SizedBox(height: _padGutter),
+        // The one erase control on the screen, answering to both of the names
+        // the two it replaced were found by: the pad's key and the shell's
+        // button are now the same key, which is the whole point of the change.
+        KeyedSubtree(
+          key: const ValueKey('sudoku-pad-erase'),
+          child: _ToolKey(
+            buttonKey: const ValueKey('sudoku-erase'),
+            tokens: tokens,
+            reduced: reduced,
+            width: width,
+            height: height,
+            // The mark this key makes is the removal of a digit, and this is
+            // the glyph the app already erased with (§4.37) — one icon for one
+            // action, in one family, drawn once. It used to be a bare '⌫'
+            // character, which renders as tofu in any face that lacks it.
+            icon: Icons.backspace_outlined,
+            tooltip: 'Erase',
+            onTap: canErase ? onErase : null,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A tool key on the gold slab: same tile of [PuzzleTokens.surface], same
+/// [Radii.small] corner and same press-fill as a digit key, at [_toolOfKey] of
+/// its width so the digits stay the loudest thing in the region.
+///
+/// It is an [IconButton] rather than the digits' bare [GestureDetector] for one
+/// reason: enabled/disabled. A tool can be dead — there is nothing to undo, the
+/// selected cell is a given — and `onPressed: null` is the one encoding of that
+/// which reaches assistive technology as well as the eye. Every part of
+/// Material's own look is then switched off explicitly below, because a stock
+/// ink splash on a game key is the clearest possible tell that a board was
+/// assembled out of stock widgets (§4.29, §5.1).
+class _ToolKey extends StatelessWidget {
+  final Key buttonKey;
+  final PuzzleTokens tokens;
+  final bool reduced;
+  final double width;
+  final double height;
+
+  /// Exactly one of these two. A word for an abstract function, a glyph for a
+  /// key that makes a mark (§4.37).
+  final String? label;
+  final IconData? icon;
+
+  /// The colour of the mark this key produces, when it produces one. Null
+  /// means the key makes no mark of its own and takes [PuzzleTokens.textPrimary].
+  final Color? markColor;
+
+  /// Non-null only on a key with an on/off state to declare (§4.38).
+  final bool? toggle;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  const _ToolKey({
+    required this.buttonKey,
+    required this.tokens,
+    required this.reduced,
+    required this.width,
+    required this.height,
+    this.label,
+    this.icon,
+    this.markColor,
+    this.toggle,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tokens;
+    final enabled = onTap != null;
+    // Glyphs are measured from the SHORT side of the key, unlike the digits'
+    // which are measured from the height: a tool key is a tall narrow tile and
+    // sizing its icon off the height would push it out through the sides.
+    final short = math.min(width, height);
+    final ink = enabled ? (markColor ?? t.textPrimary) : t.textDisabled;
+
+    Widget content = icon != null
+        ? Icon(icon, size: short * _toolGlyphOfKey, color: ink)
+        : Text(
+            label!,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            style: TextStyle(
+              fontFamily: Type.family,
+              fontSize: short * _toolLabelOfKey,
+              height: 1,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
+          );
+
+    if (toggle != null) {
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          content,
+          const SizedBox(height: Space.xs / 2),
+          _OnOffBadge(
+            on: toggle!,
+            tokens: t,
+            width: width * _toolBadgeOfKey,
+            fontSize: short * _toolBadgeGlyphOfKey,
+          ),
+        ],
+      );
+    }
+
+    final transparent = _fade(t.surface, 0);
+    return SizedBox(
+      width: width,
+      height: height,
+      child: IconButton(
+        key: buttonKey,
+        tooltip: tooltip,
+        onPressed: onTap,
+        // Every measurement above is a fraction of the key, so at any sane slab
+        // size this scales by exactly 1.0 and does nothing. It exists for the
+        // insane ones: a slab under ~250 dp wide drives the key small enough
+        // that the glyph-plus-badge stack would be a logical pixel or two taller
+        // than the box, and a RenderFlex overflow is an exception, not a
+        // cosmetic complaint.
+        icon: FittedBox(fit: BoxFit.scaleDown, child: content),
+        style: ButtonStyle(
+          // A key is a tile of [surface] sitting ON the slab, exactly like a
+          // digit key, and the press is a fill change and nothing else.
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) =>
+                states.contains(WidgetState.pressed) ? t.pressWash : t.surface,
+          ),
+          // No state layer, no splash, no hover tint, no elevation, no M3
+          // surface tint. Written as a token at zero alpha rather than
+          // `Colors.transparent` because §0.2 permits no colour literal in a
+          // widget.
+          overlayColor: WidgetStatePropertyAll(transparent),
+          shadowColor: WidgetStatePropertyAll(transparent),
+          surfaceTintColor: WidgetStatePropertyAll(transparent),
+          splashFactory: NoSplash.splashFactory,
+          elevation: const WidgetStatePropertyAll<double>(0),
+          padding: const WidgetStatePropertyAll(EdgeInsets.all(Space.xs)),
+          minimumSize: const WidgetStatePropertyAll(Size.zero),
+          maximumSize: const WidgetStatePropertyAll(Size.infinite),
+          shape: const WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: Radii.smallAll),
+          ),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          // Material animates a background change over kThemeChangeDuration
+          // (200 ms) unless told otherwise; §4.29 caps a press at 90 ms.
+          animationDuration: reduced ? Duration.zero : Motion.press,
+        ),
+      ),
+    );
+  }
+}
+
+/// A toggle's state, declared in words (§4.38).
+///
+/// sudoku-com/00.png against 04.png is the reference: the Notes control carries
+/// a badge reading OFF in a grey outline and ON filled solid, and the state is
+/// legible in a 375-px-wide screenshot without zooming. What this replaced was
+/// `IconButton(isSelected:)` swapping `Icons.edit_outlined` for `Icons.edit`
+/// inside Material 3's own tonal container — a pale round blob behind a glyph
+/// that differs from the other one by two pixels of stroke. On a phone-width
+/// bar there was no way to tell pencil mode was on except by trying it.
+///
+/// Both states occupy exactly the same box, so turning the toggle on moves
+/// nothing (§4.31), and both carry the state twice over — fill AND word — so
+/// colour is never the only channel (§5.4). The corner is [Radii.small], not
+/// [Radii.chromePill]: this badge sits on the play surface, where §10's 8 px
+/// cap applies and the `chrome*` radii are forbidden.
+class _OnOffBadge extends StatelessWidget {
+  final bool on;
+  final PuzzleTokens tokens;
+  final double width;
+  final double fontSize;
+
+  const _OnOffBadge({
+    required this.on,
+    required this.tokens,
+    required this.width,
+    required this.fontSize,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tokens;
+    return Container(
+      width: width,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      decoration: BoxDecoration(
+        // Filled ON, outlined OFF. The outline is drawn in both states at the
+        // same weight so the badge never changes size.
+        color: on ? t.accent : _fade(t.accent, 0),
+        borderRadius: Radii.smallAll,
+        border: Border.all(
+          color: on ? t.accent : t.textDisabled,
+          width: Strokes.hairline,
+        ),
+      ),
+      child: Text(
+        on ? 'ON' : 'OFF',
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        style: TextStyle(
+          fontFamily: Type.family,
+          fontSize: fontSize,
+          height: 1,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+          // On the filled state the badge is a solid accent block, so the ink
+          // inverts for the same reason the selected cell's digit does:
+          // [surface] is the one ink guaranteed to clear 4.5:1 on every accent
+          // in both themes.
+          color: on ? t.surface : t.textDisabled,
+        ),
+      ),
     );
   }
 }
@@ -1130,10 +1400,25 @@ const double _padGutter = Space.md;
 /// tall — and a tall slab is the normal case on a phone.
 const double _padAspect = 1.15;
 
-/// The erase bar's height as a fraction of a digit key's, floored at
-/// [Space.touchTarget]. Subordinate to the digits, because it is used a tenth
-/// as often, but never small.
-const double _eraseOfKey = 0.62;
+/// A tool key's width as a fraction of a digit key's, floored at
+/// [Space.touchTarget]. Subordinate to the digits, because between them the
+/// three tools are used a fraction as often, but never small — and narrower
+/// than the digits is exactly the proportion good-sudoku/00.png draws its own
+/// Undo / pencil / cross-out / Hint column at.
+const double _toolOfKey = 0.62;
+
+/// A tool key's glyph as a fraction of the key's SHORT side.
+const double _toolGlyphOfKey = 0.44;
+
+/// A tool key's word label as a fraction of the key's short side. Smaller than
+/// the glyph because "Undo" has to fit across the narrow axis, not down it.
+const double _toolLabelOfKey = 0.26;
+
+/// The ON/OFF badge's width as a fraction of the tool key's, and its type as a
+/// fraction of the key's short side. Fixed width in both states so the badge
+/// cannot resize when it flips.
+const double _toolBadgeOfKey = 0.66;
+const double _toolBadgeGlyphOfKey = 0.20;
 
 /// A pad key's glyph as a fraction of the key's own height.
 ///
@@ -1145,8 +1430,7 @@ const double _eraseOfKey = 0.62;
 const double _padGlyphOfKey = 0.62;
 
 class _PadButton extends StatefulWidget {
-  final String? label;
-  final IconData? icon;
+  final String label;
   final PuzzleTokens tokens;
   final String? badge;
   final bool reduced;
@@ -1154,8 +1438,7 @@ class _PadButton extends StatefulWidget {
 
   const _PadButton({
     super.key,
-    this.label,
-    this.icon,
+    required this.label,
     required this.tokens,
     required this.badge,
     required this.reduced,
@@ -1206,22 +1489,16 @@ class _PadButtonState extends State<_PadButton> {
             child: Stack(
               children: [
                 Center(
-                  child: widget.icon != null
-                      ? Icon(
-                          widget.icon,
-                          size: fontSize * 0.8,
-                          color: t.textPrimary,
-                        )
-                      : Text(
-                          widget.label!,
-                          textAlign: TextAlign.center,
-                          style: Type.cellDigit.copyWith(
-                            fontSize: fontSize,
-                            height: 1,
-                            fontWeight: FontWeight.w600,
-                            color: t.textPrimary,
-                          ),
-                        ),
+                  child: Text(
+                    widget.label,
+                    textAlign: TextAlign.center,
+                    style: Type.cellDigit.copyWith(
+                      fontSize: fontSize,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                      color: t.textPrimary,
+                    ),
+                  ),
                 ),
                 if (widget.badge != null)
                   Positioned(
