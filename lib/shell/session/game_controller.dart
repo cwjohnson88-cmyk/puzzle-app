@@ -1,0 +1,126 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../registry/game_module.dart';
+import 'session_repository.dart';
+
+/// Owns the clock and the autosave for one live session.
+///
+/// §6: "losing progress is the single worst bug this app can have." So writes
+/// are debounced to at most once per 2 seconds, there is a slow heartbeat while
+/// the clock runs, and every pause/background/dispose forces an immediate
+/// flush.
+class GameController extends ChangeNotifier {
+  static const _debounce = Duration(seconds: 2);
+  static const _heartbeat = Duration(seconds: 10);
+  static const _tick = Duration(milliseconds: 250);
+
+  final GameModule module;
+  final GameSession session;
+  final SessionRepository _repo;
+
+  final Stopwatch _stopwatch = Stopwatch();
+  final Duration _baseElapsed;
+
+  Timer? _ticker;
+  Timer? _debounceTimer;
+  Timer? _heartbeatTimer;
+  bool _dirty = false;
+  bool _paused = false;
+  bool _disposed = false;
+
+  GameController({
+    required this.module,
+    required this.session,
+    required SessionRepository repository,
+  })  : _repo = repository,
+        _baseElapsed = session.elapsed {
+    session.addListener(_onSessionChanged);
+    if (!session.isComplete) resume();
+  }
+
+  bool get isPaused => _paused;
+
+  Duration get elapsed => _baseElapsed + _stopwatch.elapsed;
+
+  void _onSessionChanged() {
+    _dirty = true;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void _scheduleSave() {
+    if (_debounceTimer?.isActive ?? false) return;
+    _debounceTimer = Timer(_debounce, flush);
+  }
+
+  void pause() {
+    if (_paused) return;
+    _paused = true;
+    _stopwatch.stop();
+    _ticker?.cancel();
+    _ticker = null;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    flush();
+    notifyListeners();
+  }
+
+  void resume() {
+    if (session.isComplete) return;
+    _paused = false;
+    _stopwatch.start();
+    _ticker ??= Timer.periodic(_tick, (_) {
+      session.elapsed = elapsed;
+      notifyListeners();
+    });
+    _heartbeatTimer ??= Timer.periodic(_heartbeat, (_) => flush());
+    notifyListeners();
+  }
+
+  void complete() {
+    _stopwatch.stop();
+    _ticker?.cancel();
+    _ticker = null;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    session.elapsed = elapsed;
+    session.markComplete();
+  }
+
+  /// Writes now, bypassing the debounce. Safe to call redundantly.
+  Future<void> flush() async {
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    if (_disposed) return;
+    session.elapsed = elapsed;
+    if (session.isComplete) return; // the run row supersedes the session row
+    _dirty = false;
+    await _repo.save(module, session);
+  }
+
+  bool get hasUnsavedChanges => _dirty;
+
+  @override
+  void dispose() {
+    session.removeListener(_onSessionChanged);
+    _ticker?.cancel();
+    _heartbeatTimer?.cancel();
+    _debounceTimer?.cancel();
+    _stopwatch.stop();
+    // Fire-and-forget: dispose cannot await, but the write must still happen.
+    //
+    // It is allowed to fail. Dispose runs while everything around it is being
+    // torn down, and the database may already be closed — losing the last
+    // fraction of a second of elapsed time is not worth an unhandled async
+    // error during shutdown. Every meaningful change was already flushed by the
+    // debounce or the lifecycle hooks.
+    if (!session.isComplete) {
+      session.elapsed = elapsed;
+      unawaited(_repo.save(module, session).catchError((Object _) {}));
+    }
+    _disposed = true;
+    super.dispose();
+  }
+}
