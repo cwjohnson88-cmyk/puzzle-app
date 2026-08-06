@@ -42,7 +42,21 @@ class GameController extends ChangeNotifier {
 
   bool get isPaused => _paused;
 
-  Duration get elapsed => _baseElapsed + _stopwatch.elapsed;
+  /// Test-only pin for the play clock. Production never sets it.
+  ///
+  /// [elapsed] is driven by a real [Stopwatch], so everything that renders it —
+  /// the app-bar clock, the completion sheet's time stat — depends on how long
+  /// the test harness itself took to run. That is correct for a stopwatch and
+  /// fatal for a screenshot. The completion goldens were captured at 00:02
+  /// (light) and 00:01 (dark) purely by timing luck, and the same code re-ran
+  /// at 00:04 once the full suite's parallel load slowed the 81 taps down —
+  /// a golden that fails on a busy machine and passes on an idle one. Pinning
+  /// this makes the captures reproducible without freezing the real clock.
+  @visibleForTesting
+  static Duration? debugElapsedOverride;
+
+  Duration get elapsed =>
+      debugElapsedOverride ?? (_baseElapsed + _stopwatch.elapsed);
 
   void _onSessionChanged() {
     _dirty = true;

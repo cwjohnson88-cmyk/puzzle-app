@@ -1,11 +1,9 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:puzzle_app/games/sudoku/sudoku_board.dart';
 import 'package:puzzle_app/games/sudoku/sudoku_module.dart';
 import 'package:puzzle_app/games/sudoku/sudoku_solver.dart';
@@ -15,9 +13,9 @@ import 'package:puzzle_app/shell/persistence/db.dart';
 import 'package:puzzle_app/shell/persistence/settings_store.dart';
 import 'package:puzzle_app/shell/progression/seed_manifest.dart';
 import 'package:puzzle_app/shell/progression/unlock_service.dart';
-import 'package:puzzle_app/shell/registry/game_module.dart';
 import 'package:puzzle_app/shell/registry/registry.dart';
 import 'package:puzzle_app/shell/scoring/score_service.dart';
+import 'package:puzzle_app/shell/session/game_controller.dart';
 import 'package:puzzle_app/shell/session/session_repository.dart';
 
 /// Screenshot harness for the visual refinement pass.
@@ -38,11 +36,24 @@ import 'package:puzzle_app/shell/session/session_repository.dart';
 /// where the icons are — fine for diffing, useless for judging how something
 /// looks. These are the same faces the app gets on Android, where `Type.family`
 /// being null resolves to Roboto.
+/// Joins path segments with the platform separator.
+///
+/// Deliberately hand-rolled: `package:path` is a transitive dependency here,
+/// not a declared one, and this file is not worth adding a pubspec entry for.
+String _join(String first, List<String> rest) =>
+    [first, ...rest].join(Platform.pathSeparator);
+
+/// The parent directory of [path], for both separator styles.
+String _dirname(String path) {
+  final i = path.lastIndexOf(RegExp(r'[/\\]'));
+  return i <= 0 ? path : path.substring(0, i);
+}
+
 Future<void> loadRealFonts() async {
   final root = Platform.environment['FLUTTER_ROOT'] ??
-      p.dirname(p.dirname(Platform.resolvedExecutable));
-  final dir = Directory(p.join(root, 'bin', 'cache', 'artifacts',
-      'material_fonts'));
+      _dirname(_dirname(Platform.resolvedExecutable));
+  final dir = Directory(
+      _join(root, ['bin', 'cache', 'artifacts', 'material_fonts']));
   if (!dir.existsSync()) {
     throw StateError(
       'Material fonts not found at ${dir.path}. Set FLUTTER_ROOT, or the '
@@ -53,7 +64,7 @@ Future<void> loadRealFonts() async {
   Future<void> load(String family, List<String> files) async {
     final loader = FontLoader(family);
     for (final f in files) {
-      final file = File(p.join(dir.path, f));
+      final file = File(_join(dir.path, [f]));
       if (!file.existsSync()) throw StateError('missing font ${file.path}');
       loader.addFont(
         file.readAsBytes().then((b) => ByteData.view(Uint8List.fromList(b).buffer)),
@@ -81,7 +92,13 @@ void main() {
       f.path.replaceAll(r'\', '/'): f.readAsStringSync(),
   };
 
+  // The play clock is a real stopwatch, so every capture that shows it — the
+  // app-bar timer, the completion sheet's time stat — would otherwise record
+  // how long this harness took rather than anything about the design. Pinned
+  // at zero the boards read 00:00, which is what they already showed; the two
+  // completion captures pin their own value below.
   setUp(() async {
+    GameController.debugElapsedOverride = Duration.zero;
     TestWidgetsFlutterBinding.ensureInitialized();
     db = AppDatabase.withExecutor(NativeDatabase.memory());
     final settings = SettingsStore(db);
@@ -103,7 +120,16 @@ void main() {
     }
   });
 
-  tearDown(() => db.close());
+  tearDown(() {
+    GameController.debugElapsedOverride = null;
+    return db.close();
+  });
+
+  /// A finished puzzle that took no time at all is a misleading screenshot, so
+  /// the completion captures pin a small, plausible duration instead of zero.
+  /// It stays well under par, which keeps the accolade and the star count the
+  /// same as the captures these replace.
+  const completionTime = Duration(seconds: 2);
 
   Future<void> pumpPhone(WidgetTester tester, {required bool dark}) async {
     await services.settings.set(
@@ -133,6 +159,32 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('1'));
     await tester.pumpAndSettle();
+  }
+
+  /// Plays the level out through the real input path. Writing straight into
+  /// `values` never trips the controller tick that GameScaffold watches, so the
+  /// celebration simply never appears — the completion flow has to actually run.
+  Future<void> solveEveryCell(WidgetTester tester) async {
+    final state = stateOf(tester);
+    for (var i = 0; i < 81; i++) {
+      if (state.givens[i] != 0) continue;
+      await tester.tap(find.byKey(ValueKey('sudoku-cell-$i')));
+      await tester.pump();
+      await tester.tap(find.byKey(ValueKey('sudoku-pad-${state.solution[i]}')));
+      await tester.pump();
+    }
+  }
+
+  /// Pumps only until the celebration has mounted, leaving its 2.8 s timeline
+  /// at t = 0 so a caller can advance to the exact frame it wants.
+  /// `pumpAndSettle` runs the whole thing and only ever yields the settled
+  /// state, which is why the mid-animation capture needs this instead.
+  Future<void> awaitCelebration(WidgetTester tester) async {
+    for (var i = 0; i < 40 && find.text('Solved').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('Solved'), findsOneWidget,
+        reason: 'the completion celebration is the thing being captured');
   }
 
   for (final dark in [false, true]) {
@@ -200,25 +252,30 @@ void main() {
     });
 
     testWidgets('completion sheet — $mode', (tester) async {
+      GameController.debugElapsedOverride = completionTime;
       await pumpPhone(tester, dark: dark);
       await openSudokuLevelOne(tester);
-
-      // Solved through the real input path. Writing straight into `values`
-      // never trips the controller tick that GameScaffold watches, so the sheet
-      // simply never appears — the completion flow has to actually run.
-      final state = stateOf(tester);
-      for (var i = 0; i < 81; i++) {
-        if (state.givens[i] != 0) continue;
-        await tester.tap(find.byKey(ValueKey('sudoku-cell-$i')));
-        await tester.pump();
-        await tester.tap(find.byKey(ValueKey('sudoku-pad-${state.solution[i]}')));
-        await tester.pump();
-      }
+      await solveEveryCell(tester);
       await tester.pumpAndSettle();
 
       expect(find.text('Solved'), findsOneWidget,
           reason: 'the completion sheet is the thing being captured');
       await shoot(tester, 'completion_$mode');
+    });
+
+    // §6 asks for the mid-star-pop frame as well as the settled one, and it is
+    // the only capture that shows the stagger is real rather than three stars
+    // arriving at once: at 900 ms star 1 is two thirds through its pop, star 2
+    // has not started (920 ms) and the confetti is 500 ms into its fall.
+    testWidgets('completion, mid star pop — $mode', (tester) async {
+      GameController.debugElapsedOverride = completionTime;
+      await pumpPhone(tester, dark: dark);
+      await openSudokuLevelOne(tester);
+      await solveEveryCell(tester);
+      await awaitCelebration(tester);
+
+      await tester.pump(const Duration(milliseconds: 900));
+      await shoot(tester, 'completion_pop_$mode');
     });
   }
 }

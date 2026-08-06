@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../app.dart';
 import '../hints/hint_service.dart';
@@ -7,6 +6,7 @@ import '../registry/game_module.dart';
 import '../scoring/run_record.dart';
 import '../session/game_controller.dart';
 import '../theme/tokens.dart';
+import 'widgets/celebration.dart';
 import 'widgets/indicators.dart';
 
 /// §11.5. The shell supplies back, timer, pause, hint and the per-game action
@@ -36,6 +36,11 @@ class _PlayScreenState extends State<PlayScreen> {
   RunRecord? _run;
   int _stars = 0;
 
+  /// Wraps the module's board so the celebration can lift a bitmap of the
+  /// finished puzzle off it and hand it back as the trophy (§4.13).
+  final GlobalKey _boardKey = GlobalKey();
+  BoardTrophy? _trophy;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -63,6 +68,7 @@ class _PlayScreenState extends State<PlayScreen> {
     _lifecycle?.dispose();
     _controller?.removeListener(_onTick);
     _controller?.dispose();
+    _trophy?.dispose();
     super.dispose();
   }
 
@@ -88,20 +94,104 @@ class _PlayScreenState extends State<PlayScreen> {
       _stars = outcome.stars;
     }
     if (!mounted) return;
-    if (services.settings.haptics) HapticFeedback.mediumImpact();
-    await _showCompletionSheet();
+    // No haptic here: the celebration owns the beat now, and firing one on
+    // completion as well made four in the first second. §3.4's cadence is
+    // light-light-medium across the three stars and nothing before it.
+    await _showCompletion();
   }
 
-  Future<void> _showCompletionSheet() async {
-    final action = await showModalBottomSheet<CompletionAction>(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      builder: (_) => _CompletionSheet(
-        session: widget.session,
-        run: _run,
-        stars: _stars,
-        par: widget.par,
+  /// The last level of a tier earns the bigger burst (§4.25). Cheap effect for
+  /// the common case and an expensive one for the rare case is the structural
+  /// half of anti-fatigue; tuning any single animation is the other, smaller
+  /// half.
+  bool get _isMilestone {
+    final module = widget.module;
+    final session = widget.session;
+    if (module is! LadderModule || !session.isLadder) return false;
+    return session.levelIndex! == module.tierById(session.tier!).levelCount - 1;
+  }
+
+  /// One short line of earned praise, every clause a local fact about this run
+  /// (§4.21). The headline carries the emotion, this carries the reason.
+  String get _accolade {
+    final s = widget.session;
+    final par = widget.par;
+    if (_run != null && _stars >= 3) return 'A perfect run.';
+    if (s.mistakes == 0 && s.hintsUsed == 0) return 'Not one mistake.';
+    if (par != null && s.elapsed < par) return 'Well under par.';
+    if (s.mistakes == 0) return 'Not one mistake.';
+    return 'Nicely done.';
+  }
+
+  Future<void> _showCompletion() async {
+    final services = ServicesScope.of(context);
+    final module = widget.module;
+    final session = widget.session;
+    final isLadder = module is LadderModule && session.isLadder;
+
+    // Lifted before the celebration is pushed, while the board is unarguably
+    // the thing on screen. Best effort: a null trophy drops the card and
+    // nothing else (see BoardTrophy.capture).
+    final trophy = await BoardTrophy.capture(
+      boundaryKey: _boardKey,
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
+    // dispose() has already run if we came back unmounted, so this image would
+    // never be released by it.
+    if (!mounted) {
+      trophy?.dispose();
+      return;
+    }
+    _trophy = trophy;
+
+    final action = await Navigator.of(context).push<CompletionAction>(
+      PageRouteBuilder<CompletionAction>(
+        // Not a dialog on a dimmed scaffold (§4.11): the route is transparent
+        // so the board is still there underneath, and the surface's own clock
+        // floods the field over it.
+        //
+        // It also has to STAY transparent. An opaque route moves everything
+        // below it offstage, and five module tests read board state through
+        // `find.byType` after the puzzle is finished — which skips offstage
+        // widgets and would fail with the celebration on screen.
+        opaque: false,
+        barrierDismissible: false,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Motion.exit,
+        transitionsBuilder: (context, animation, secondary, child) =>
+            FadeTransition(
+          opacity: animation.drive(CurveTween(curve: Motion.exitC)),
+          child: child,
+        ),
+        pageBuilder: (routeContext, _, _) {
+          void close(CompletionAction a) =>
+              Navigator.of(routeContext).pop(a);
+          return CelebrationSurface(
+            identity: GameIdentities.byId(module.id),
+            trophy: _trophy,
+            headline: 'Solved',
+            accolade: _accolade,
+            stars: _run == null ? null : _stars,
+            elapsed: session.elapsed,
+            par: widget.par,
+            mistakes: session.mistakes,
+            // A permanent "Hints 0" on a build where hints are off by default
+            // is noise, and §4.21 is content with two stat lines.
+            hintsUsed: services.hints.enabled ? session.hintsUsed : null,
+            milestone: _isMilestone,
+            haptics: services.settings.haptics,
+            primaryLabel: isLadder ? 'Next level' : 'Done',
+            onPrimary: () => close(
+              isLadder ? CompletionAction.next : CompletionAction.back,
+            ),
+            // Free play has no next level and nothing meaningful to replay,
+            // so it gets the primary control on its own rather than two
+            // buttons that both mean "leave".
+            onReplay:
+                isLadder ? () => close(CompletionAction.replay) : null,
+            onBack: isLadder ? () => close(CompletionAction.back) : null,
+          );
+        },
       ),
     );
     if (!mounted) return;
@@ -178,90 +268,132 @@ class _PlayScreenState extends State<PlayScreen> {
         ? (narrow ? levelLabel : '${widget.module.displayName} · $levelLabel')
         : widget.module.displayName;
 
+    // Dropping the game name was not enough. At 375 the three module actions
+    // and the overflow still take 48 dp each, and with the timer beside them
+    // the title was left about 37 dp — "Easy 1" arrived as "Eas…". Everything
+    // trailing is tightened to the 44 dp floor instead, which buys roughly
+    // 40 dp back without a single control leaving the bar.
+    final compactActions = IconButtonThemeData(
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(Space.touchTarget),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+
     return PopScope(
       canPop: true,
       onPopInvokedWithResult: (didPop, _) => _controller?.flush(),
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(title, style: const TextStyle(fontSize: 16)),
-          actions: [
-            if (services.settings.timerVisible &&
-                widget.module.showsTimer &&
-                controller != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-                child: Center(
-                  child: TimerLabel(
-                    elapsed: controller.elapsed,
-                    dimmed: controller.isPaused,
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(kToolbarHeight),
+          child: IconButtonTheme(
+            data: narrow ? compactActions : const IconButtonThemeData(),
+            child: AppBar(
+              leadingWidth: narrow ? Space.touchTarget + Space.sm : null,
+              titleSpacing: narrow ? Space.sm : null,
+              title: Text(title, style: const TextStyle(fontSize: 16)),
+              actions: [
+                if (services.settings.timerVisible &&
+                    widget.module.showsTimer &&
+                    controller != null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: narrow ? Space.xs : Space.sm,
+                    ),
+                    child: Center(
+                      child: TimerLabel(
+                        elapsed: controller.elapsed,
+                        dimmed: controller.isPaused,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ...widget.module.buildActions(context, session),
-            if (services.hints.enabled)
-              _HintButton(
-                remaining: services.hints.remaining(session),
-                onPressed:
-                    services.hints.canUse(session) ? _useHint : null,
-              ),
-            // Pause only means something where a clock is running, so a game
-            // that declined the timer gets no pause button and, if it has
-            // nothing else to offer, no overflow menu either.
-            //
-            // On a phone with a clock, pause moves into the overflow: the bar
-            // already carries a timer and the module's own actions, and keeping
-            // pause visible squeezed the title down to "Easy…".
-            if (canPause && !narrow)
-              IconButton(
-                tooltip: controller?.isPaused ?? false ? 'Resume' : 'Pause',
-                icon: Icon(
-                  controller?.isPaused ?? false
-                      ? Icons.play_arrow_outlined
-                      : Icons.pause_outlined,
-                ),
-                onPressed: () {
-                  if (controller == null) return;
-                  controller.isPaused
-                      ? controller.resume()
-                      : controller.pause();
-                },
-              ),
-            if ((narrow && canPause) || isLadder)
-              PopupMenuButton<String>(
-                onSelected: (v) {
-                  switch (v) {
-                    case 'skip':
-                      _skip();
-                    case 'pause':
+                ...widget.module.buildActions(context, session),
+                // On a phone the hint control follows pause into the overflow.
+                // Its remaining-count badge is also the one thing on this bar that
+                // could read as a consumable, and §5.3 is unambiguous about that.
+                if (services.hints.enabled && !narrow)
+                  _HintButton(
+                    remaining: services.hints.remaining(session),
+                    onPressed:
+                        services.hints.canUse(session) ? _useHint : null,
+                  ),
+                // Pause only means something where a clock is running, so a game
+                // that declined the timer gets no pause button and, if it has
+                // nothing else to offer, no overflow menu either.
+                //
+                // On a phone with a clock, pause moves into the overflow: the bar
+                // already carries a timer and the module's own actions, and keeping
+                // pause visible squeezed the title down to "Easy…".
+                if (canPause && !narrow)
+                  IconButton(
+                    tooltip: controller?.isPaused ?? false ? 'Resume' : 'Pause',
+                    icon: Icon(
+                      controller?.isPaused ?? false
+                          ? Icons.play_arrow_outlined
+                          : Icons.pause_outlined,
+                    ),
+                    onPressed: () {
                       if (controller == null) return;
                       controller.isPaused
                           ? controller.resume()
                           : controller.pause();
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (narrow && canPause)
-                    PopupMenuItem(
-                      value: 'pause',
-                      child: Text(
-                        controller?.isPaused ?? false ? 'Resume' : 'Pause',
-                      ),
-                    ),
-                  if (isLadder)
-                    const PopupMenuItem(
-                      value: 'skip',
-                      child: Text('Skip level'),
-                    ),
-                ],
-              ),
-          ],
+                    },
+                  ),
+                if ((narrow && (canPause || services.hints.enabled)) || isLadder)
+                  PopupMenuButton<String>(
+                    onSelected: (v) {
+                      switch (v) {
+                        case 'skip':
+                          _skip();
+                        case 'hint':
+                          _useHint();
+                        case 'pause':
+                          if (controller == null) return;
+                          controller.isPaused
+                              ? controller.resume()
+                              : controller.pause();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (narrow && canPause)
+                        PopupMenuItem(
+                          value: 'pause',
+                          child: Text(
+                            controller?.isPaused ?? false ? 'Resume' : 'Pause',
+                          ),
+                        ),
+                      if (narrow && services.hints.enabled)
+                        PopupMenuItem(
+                          value: 'hint',
+                          enabled: services.hints.canUse(session),
+                          child: Text(
+                            'Hint (${services.hints.remaining(session)} left)',
+                          ),
+                        ),
+                      if (isLadder)
+                        const PopupMenuItem(
+                          value: 'skip',
+                          child: Text('Skip level'),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
         ),
         body: Stack(
           children: [
             Positioned.fill(
-              child: Container(
-                color: t.board,
-                child: widget.module.buildBoard(context, session),
+              // The boundary is what the celebration rasterises to build the
+              // trophy, and it keeps board repaints off the rest of the tree
+              // while the clock ticks.
+              child: RepaintBoundary(
+                key: _boardKey,
+                child: Container(
+                  color: t.board,
+                  child: widget.module.buildBoard(context, session),
+                ),
               ),
             ),
             if (controller?.isPaused ?? false)
@@ -364,119 +496,6 @@ class _MistakeBar extends StatelessWidget {
 /// What the player chose on the completion sheet. Returned as the play
 /// route's pop value so level select can act on it.
 enum CompletionAction { next, replay, back }
-
-/// §11.6: time, mistakes, stars, next / replay / back.
-class _CompletionSheet extends StatelessWidget {
-  final GameSession session;
-  final RunRecord? run;
-
-  /// As computed by the module and stored, not recomputed here.
-  final int stars;
-  final Duration? par;
-
-  const _CompletionSheet({
-    required this.session,
-    required this.run,
-    required this.stars,
-    required this.par,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final t = PuzzleTokens.of(context);
-
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(Space.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.check_circle_outline, color: t.success),
-                const SizedBox(width: Space.sm),
-                Text(
-                  'Solved',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: t.textPrimary,
-                  ),
-                ),
-                const Spacer(),
-                if (run != null) StarRow(stars: stars, size: 20),
-              ],
-            ),
-            const SizedBox(height: Space.lg),
-            _StatLine(
-              label: 'Time',
-              value: TimerLabel.format(session.elapsed),
-            ),
-            if (par != null)
-              _StatLine(label: 'Par', value: TimerLabel.format(par!)),
-            _StatLine(label: 'Mistakes', value: '${session.mistakes}'),
-            _StatLine(label: 'Hints', value: '${session.hintsUsed}'),
-            const SizedBox(height: Space.lg),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () =>
-                        Navigator.of(context).pop(CompletionAction.back),
-                    child: const Text('Back'),
-                  ),
-                ),
-                const SizedBox(width: Space.sm),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () =>
-                        Navigator.of(context).pop(CompletionAction.replay),
-                    child: const Text('Replay'),
-                  ),
-                ),
-                const SizedBox(width: Space.sm),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () =>
-                        Navigator.of(context).pop(CompletionAction.next),
-                    child: const Text('Next'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-}
-
-class _StatLine extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _StatLine({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = PuzzleTokens.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: TextStyle(color: t.textSecondary)),
-          Text(
-            value,
-            style: Type.timer.copyWith(color: t.textPrimary),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// Re-exported so modules can show the same hint budget copy if they need it.
 int hintBudget() => HintService.budgetPerPuzzle;

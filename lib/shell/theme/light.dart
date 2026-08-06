@@ -20,6 +20,17 @@ PuzzleTokens lightTokens(Color accent) => PuzzleTokens(
       accentMuted: accent.withValues(alpha: 0.14),
       error: const Color(0xFFB3261E),
       success: const Color(0xFF1F6B3B),
+      // §2.5 bimodal rule: board state sits at 1.0-1.35:1 and content at
+      // 12-21:1, with nothing in between. Both washes are computed, not eyed.
+      peerWash: const Color(0xFFEDF1F9), // 1.13:1 on #FFFFFF
+      pressWash: const Color(0xFFE4E8F2), // 1.23:1 on #FFFFFF
+      starFilled: const Color(0xFFB07C05), // 3.66:1 on #FFFFFF (graphic AA 3:1)
+      starEmpty: const Color(0xFFC9C9D1), // 1.65:1 on #FFFFFF
+      celebrationCard: const Color(0xFFFFFFFF),
+      chromeShadow: const Color(0x2E000000),
+      successSurface: const Color(0xFFE7F4EC), // 1.13:1 on #FFFFFF
+      onSuccessSurface: const Color(0xFF14532D), // 8.05:1 on successSurface
+      scrim: const Color(0x66000000),
     );
 
 ThemeData lightTheme(Color accent) {
