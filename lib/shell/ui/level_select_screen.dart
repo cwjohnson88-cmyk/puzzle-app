@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import 'widgets/how_to_play.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import '../app.dart';
@@ -189,6 +191,16 @@ class _LevelSelectScreenState extends State<LevelSelectScreen>
           module.displayName,
           style: Type.tileTitle.copyWith(color: id.onField),
         ),
+        actions: [
+          // Where a newcomer actually is when the question arises: looking at
+          // a game they have never played, deciding whether to open level 1.
+          IconButton(
+            key: const ValueKey('level-select-rules'),
+            tooltip: 'How to play',
+            icon: const Icon(Icons.help_outline),
+            onPressed: () => showHowToPlay(context, module),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabs,
           // Never scrollable. Four tiers in a scrollable bar at 375 dp laid the
@@ -521,9 +533,14 @@ class _TierPane extends StatelessWidget {
     );
   }
 
-  /// Widest a cell is allowed to get before another column is added. Four
-  /// across at 375 dp, which is what keeps a sixty-level tier scannable.
-  static const double _maxCellExtent = 84;
+  /// Widest a cell is allowed to get before another column is added. Five
+  /// across at 375 dp.
+  ///
+  /// It was 84, which gave four across and tiles the player asked to have
+  /// shrunk — a level number is a label, not the thing you came to look at,
+  /// and at that size a sixty-level tier needed a lot of scrolling to scan.
+  /// Still comfortably over the 48dp touch target at five columns.
+  static const double _maxCellExtent = 62;
 
   static const double _cellSpacing = Space.sm;
 

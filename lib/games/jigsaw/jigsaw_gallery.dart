@@ -212,7 +212,8 @@ class _PuzzleCard extends StatelessWidget {
   }
 }
 
-/// §11.4: image picker, piece count, rotation toggle.
+/// §11.4: image picker and piece count. No rotation toggle — see
+/// [JigsawModule.settings].
 class JigsawSetup extends StatefulWidget {
   final JigsawModule module;
 

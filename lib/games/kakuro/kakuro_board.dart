@@ -6,6 +6,60 @@ import '../../shell/theme/tokens.dart';
 import 'kakuro_module.dart';
 import 'kakuro_solver.dart';
 
+/// Erase button for the shell's per-game action slot, matching Sudoku's.
+///
+/// The pad has always had an erase key, and it is just as easy to miss here as
+/// it was there. A wrong digit left in a run poisons every sum the player works
+/// out from it, so removing one belongs in reach, not in the corner of a pad.
+class KakuroEraseButton extends StatefulWidget {
+  final GameSession session;
+
+  const KakuroEraseButton({super.key, required this.session});
+
+  @override
+  State<KakuroEraseButton> createState() => _KakuroEraseButtonState();
+}
+
+class _KakuroEraseButtonState extends State<KakuroEraseButton> {
+  KakuroState get _state => widget.session.boardState as KakuroState;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = PuzzleTokens.of(context);
+    final enabled = _state.canEraseSelected && !widget.session.isComplete;
+    return IconButton(
+      key: const ValueKey('kakuro-erase'),
+      tooltip: 'Erase',
+      icon: Icon(
+        Icons.backspace_outlined,
+        color: enabled ? null : t.textDisabled,
+      ),
+      onPressed: enabled
+          ? () {
+              _state.eraseSelected();
+              widget.session.markChanged();
+            }
+          : null,
+    );
+  }
+}
+
 class KakuroPencilToggle extends StatefulWidget {
   final GameSession session;
 
@@ -102,10 +156,7 @@ class _KakuroBoardState extends State<KakuroBoard> {
   }
 
   void _erase() {
-    final cell = _state.selected;
-    if (cell == null || _state.black[cell]) return;
-    _state.values[cell] = 0;
-    _state.pencil[cell] = 0;
+    if (!_state.eraseSelected()) return;
     widget.session.markChanged();
   }
 
@@ -195,6 +246,15 @@ class _KakuroBoardState extends State<KakuroBoard> {
                     for (var r = 0; r < size; r++)
                       Expanded(
                         child: Row(
+                          // Stretch, or every cell is handed LOOSE height.
+                          // A CustomPaint with no child and no explicit size
+                          // collapses to zero in a loose axis, so the clue
+                          // painter was drawing into a canvas 48 x 0: the
+                          // diagonal came out as a flat hairline and both sums
+                          // landed outside it. Kakuro without its sums is not
+                          // a puzzle, and nothing failed — the cells were still
+                          // there, still tappable, just blank.
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             for (var c = 0; c < size; c++)
                               Expanded(
@@ -354,6 +414,11 @@ class _CluePainter extends CustomPainter {
         text: TextSpan(
           text: value,
           style: TextStyle(
+            // A TextStyle built inside a painter inherits nothing from the
+            // theme, so without this the sums render in the platform's default
+            // face while every other number in the app is PuzzleSans — and the
+            // tabular figures that keep two-digit sums aligned are lost.
+            fontFamily: Type.family,
             color: text,
             fontSize: fontSize,
             fontWeight: FontWeight.w600,
@@ -483,7 +548,8 @@ class _DigitPad extends StatelessWidget {
               ),
             _PadKey(
               key: const ValueKey('kakuro-pad-erase'),
-              label: '⌫',
+              label: 'Erase',
+              icon: Icons.backspace_outlined,
               tokens: tokens,
               dimmed: false,
               onTap: onErase,
@@ -515,6 +581,12 @@ class _DigitPad extends StatelessWidget {
 
 class _PadKey extends StatelessWidget {
   final String label;
+
+  /// Drawn instead of [label] when set. The erase key used to be a bare '⌫'
+  /// character, which renders as nothing in any face that lacks the glyph —
+  /// and the app deliberately ships no font fallback, so on web that key was
+  /// simply blank.
+  final IconData? icon;
   final PuzzleTokens tokens;
   final bool dimmed;
   final VoidCallback onTap;
@@ -522,6 +594,7 @@ class _PadKey extends StatelessWidget {
   const _PadKey({
     super.key,
     required this.label,
+    this.icon,
     required this.tokens,
     required this.dimmed,
     required this.onTap,
@@ -543,13 +616,20 @@ class _PadKey extends StatelessWidget {
             border: Border.all(color: tokens.gridLine),
           ),
           child: Center(
-            child: Text(
-              label,
-              style: Type.cellDigit.copyWith(
-                fontSize: 17,
-                color: dimmed ? tokens.textDisabled : tokens.textPrimary,
-              ),
-            ),
+            child: icon != null
+                ? Icon(
+                    icon,
+                    size: 20,
+                    color: dimmed ? tokens.textDisabled : tokens.textPrimary,
+                    semanticLabel: label,
+                  )
+                : Text(
+                    label,
+                    style: Type.cellDigit.copyWith(
+                      fontSize: 17,
+                      color: dimmed ? tokens.textDisabled : tokens.textPrimary,
+                    ),
+                  ),
           ),
         ),
       ),

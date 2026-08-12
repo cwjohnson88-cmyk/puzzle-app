@@ -18,13 +18,6 @@ export 'jigsaw_state.dart' show JigsawState, Piece, PreviewMode;
 class JigsawModule extends FreePlayModule {
   static const int version = 1;
 
-  static const rotationEnabled = GameSetting(
-    key: 'rotation',
-    label: 'Rotate pieces',
-    type: SettingType.toggle,
-    defaultValue: false,
-  );
-
   static const edgesFirst = GameSetting(
     key: 'edges_first',
     label: 'Start with edge pieces only',
@@ -159,7 +152,37 @@ class JigsawModule extends FreePlayModule {
     return null;
   }
 
+  /// **Pieces never rotate.** There was a 'Rotate pieces' toggle here that
+  /// nothing read — the geometry, the snapping and the tray all assume a piece
+  /// sits the way it was cut. It is gone rather than implemented: on a phone,
+  /// hunting for a piece you also have to turn is a different and much harder
+  /// game than the one this is.
+  @override
+  bool isSolved(GameSession session) =>
+      (session.boardState as JigsawState).isSolved;
+
+  @override
+  String get objective =>
+      'Rebuild the picture from its pieces.';
+
+  @override
+  List<String> get howToPlay => const [
+        'Pieces wait in the drawer along the bottom. Drag one onto the mat and let go.',
+        'Dropped close to where it belongs, a piece clicks into place and stays. Dropped anywhere else it simply sits there until you move it again.',
+        'Pieces never rotate. Every piece is already the right way up.',
+        'Drag a piece back down onto the drawer to put it away again.',
+        'Pinch to zoom in, and drag empty mat to move around once you are zoomed in.',
+        'The puzzle is done when every piece is placed. Nothing is timing you.',
+      ];
+
+  @override
+  List<String> get tips => const [
+        'Edges first is the usual way in: the Edges filter shows only the pieces with a flat side.',
+        'Preview cycles through the finished picture, then a faded version you can build on top of, then off.',
+        'The drawer\'s pieces can be made larger if they are hard to make out.',
+      ];
+
   @override
   List<GameSetting> get settings =>
-      const [trayPieceSize, rotationEnabled, edgesFirst, snapTolerance];
+      const [trayPieceSize, edgesFirst, snapTolerance];
 }

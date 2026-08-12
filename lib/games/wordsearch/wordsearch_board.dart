@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../shell/registry/game_module.dart';
@@ -168,8 +170,8 @@ class _WordSearchBoardState extends State<WordSearchBoard> {
   Widget _buildGrid(PuzzleTokens t, double side) {
     final size = _state.size;
     final cellSize = side / size;
-    final foundCells =
-        _setting(WordSearchModule.highlightFound) ? _state.foundCells : <int>{};
+    final highlightFound = _setting(WordSearchModule.highlightFound);
+    final foundCells = highlightFound ? _state.foundCells : <int>{};
     final selection = _state.selection.toSet();
 
     return SizedBox(
@@ -205,6 +207,18 @@ class _WordSearchBoardState extends State<WordSearchBoard> {
             color: t.board,
             border: Border.all(color: t.gridLineStrong, width: 2),
           ),
+          // A ring around each found word, drawn over the letters — which is
+          // how a word search is marked on paper, and what a pale cell wash
+          // never quite reads as.
+          foregroundDecoration: highlightFound
+              ? _FoundRings(
+                  placements: [
+                    for (final i in _state.found) _state.placements[i],
+                  ],
+                  size: size,
+                  color: t.accent,
+                )
+              : null,
           child: Column(
             children: [
               for (var r = 0; r < size; r++)
@@ -321,5 +335,76 @@ class _WordList extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+
+/// Rings every found word, as a pencil would.
+///
+/// A [Decoration] rather than a painter widget so it can sit in the grid's own
+/// `foregroundDecoration` and draw over the letters without another layer in
+/// the tree. The capsule follows the word's direction, so diagonals get a
+/// slanted ring rather than a box.
+class _FoundRings extends Decoration {
+  final List<Placement> placements;
+  final int size;
+  final Color color;
+
+  const _FoundRings({
+    required this.placements,
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _FoundRingsPainter(this);
+}
+
+class _FoundRingsPainter extends BoxPainter {
+  final _FoundRings spec;
+
+  _FoundRingsPainter(this.spec);
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration cfg) {
+    final box = cfg.size;
+    if (box == null || box.isEmpty || spec.size == 0) return;
+    final cell = box.width / spec.size;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.5, cell * 0.09)
+      ..color = spec.color.withValues(alpha: 0.85);
+
+    for (final p in spec.placements) {
+      final cells = p.cells(spec.size);
+      if (cells.isEmpty) continue;
+      Offset centreOf(int index) => offset +
+          Offset(
+            (index % spec.size + 0.5) * cell,
+            (index ~/ spec.size + 0.5) * cell,
+          );
+
+      final start = centreOf(cells.first);
+      final end = centreOf(cells.last);
+      final mid = (start + end) / 2;
+      final along = (end - start).distance + cell * 0.82;
+
+      canvas.save();
+      canvas.translate(mid.dx, mid.dy);
+      canvas.rotate(math.atan2(end.dy - start.dy, end.dx - start.dx));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: along,
+            height: cell * 0.82,
+          ),
+          Radius.circular(cell * 0.41),
+        ),
+        paint,
+      );
+      canvas.restore();
+    }
   }
 }

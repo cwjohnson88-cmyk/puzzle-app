@@ -15,6 +15,7 @@ import 'package:puzzle_app/shell/registry/game_module.dart';
 import 'package:puzzle_app/shell/registry/registry.dart';
 import 'package:puzzle_app/shell/scoring/score_service.dart';
 import 'package:puzzle_app/shell/session/session_repository.dart';
+import 'package:puzzle_app/shell/theme/tokens.dart';
 
 /// Drives the Nonogram board. Painting squares by dragging is the whole input
 /// method for this game, and none of it had ever been exercised.
@@ -75,6 +76,44 @@ void main() {
       tester.widget<NonogramBoard>(find.byType(NonogramBoard)).session;
 
   Finder cellAt(int i) => find.byKey(ValueKey('nono-cell-$i'));
+
+  testWidgets('a wrong fill is shown, not just counted', (tester) async {
+    // The shell docks a star for it, so the board owes the player the truth —
+    // and in a nonogram a wrong square is a false premise under every line the
+    // player reads afterwards.
+    await pumpApp(tester);
+    await openLevel(tester);
+    final state = stateOf(tester);
+
+    final wrong = [
+      for (var i = 0; i < state.solution.length; i++)
+        if (!state.solution[i]) i,
+    ].first;
+    final right = [
+      for (var i = 0; i < state.solution.length; i++)
+        if (state.solution[i]) i,
+    ].first;
+
+    state.marks[wrong] = Cell.filled;
+    state.marks[right] = Cell.filled;
+    sessionOf(tester).markChanged();
+    await tester.pumpAndSettle();
+
+    Color fillOf(int index) {
+      final box = tester.widget<Container>(find.descendant(
+        of: cellAt(index),
+        matching: find.byType(Container),
+      ));
+      return (box.decoration! as BoxDecoration).color!;
+    }
+
+    final tokens = PuzzleTokens.of(tester.element(find.byType(NonogramBoard)));
+    expect(fillOf(wrong), tokens.error,
+        reason: 'a square that is not in the picture must say so');
+    expect(fillOf(right), isNot(tokens.error),
+        reason: 'and a correct one must not');
+  });
+
 
   testWidgets('opens a 5x5 grid with nothing marked', (tester) async {
     await pumpApp(tester);

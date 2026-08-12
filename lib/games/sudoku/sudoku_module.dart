@@ -188,6 +188,30 @@ class SudokuModule extends LadderModule {
       'R${cell ~/ 9 + 1}C${cell % 9 + 1}';
 
   @override
+  bool isSolved(GameSession session) =>
+      (session.boardState as SudokuState).isSolved;
+
+  @override
+  String get objective =>
+      'Fill every empty square so no digit repeats in any row, column or 3x3 box.';
+
+  @override
+  List<String> get howToPlay => const [
+        'The grid is nine rows by nine columns, divided into nine 3x3 boxes. Some digits are printed at the start — those are clues and cannot be changed.',
+        'Tap an empty square to select it, then tap a digit on the keypad to enter it. Tapping the same digit again clears the square.',
+        'Every row, every column and every 3x3 box must end up holding each digit from 1 to 9 exactly once.',
+        'Every puzzle has exactly one answer, and it can always be reached by reasoning. You never have to guess.',
+        'A wrong digit turns red the moment you enter it, and costs a star. Erase it — a wrong digit left on the board will send the rest of your reasoning astray.',
+      ];
+
+  @override
+  List<String> get tips => const [
+        'Selecting a square lights every other square holding the same digit, which is the quickest way to see where that digit cannot go.',
+        'Pencil mode writes small candidate marks instead of an answer, for squares you have narrowed down but are not sure of.',
+        'The small number on each key is how many of that digit are still missing. When all nine are placed, the key disappears.',
+      ];
+
+  @override
   List<GameSetting> get settings => const [
         highlightDuplicates,
         highlightSameDigit,

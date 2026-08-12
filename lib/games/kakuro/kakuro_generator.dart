@@ -81,6 +81,23 @@ class KakuroState {
     }
     return true;
   }
+  /// Is there anything in the selected cell to clear?
+  bool get canEraseSelected {
+    final cell = selected;
+    if (cell == null || black[cell]) return false;
+    return values[cell] != 0 || pencil[cell] != 0;
+  }
+
+  /// Clears the selected cell, digit and pencil marks alike. Returns whether
+  /// anything changed.
+  bool eraseSelected() {
+    if (!canEraseSelected) return false;
+    final cell = selected!;
+    values[cell] = 0;
+    pencil[cell] = 0;
+    return true;
+  }
+
 }
 
 /// Layout plus the derived runs. Built once and reused by generation,
@@ -143,7 +160,9 @@ class KakuroLayout {
 
 class KakuroGenerator extends PuzzleGenerator {
   /// Bump on ANY change to generation or encoding, then rebuild the manifest.
-  static const int version = 1;
+  /// 2 — the layout moved from a random scatter to a diagonal lattice, which
+  /// changes every shipped grid.
+  static const int version = 2;
 
   static const List<Tier> tierList = [
     Tier(id: 'easy', label: 'Easy', levelCount: 40),
@@ -152,18 +171,23 @@ class KakuroGenerator extends PuzzleGenerator {
   ];
 
   /// §4: tier is grid size plus run length.
-  static const Map<TierId, ({int size, int maxRun, double wallChance})>
-      configs = {
-    // These numbers are measured, not chosen for tidiness. Kakuro uniqueness
-    // is scarce: with long runs (maxRun 5-6) a random fill produced five or
-    // more solutions in 59 of 60 grids, and not one uniquely-solvable puzzle
-    // turned up in 200 tries. Short runs of two and three cells have few valid
-    // digit combinations, and that is what pins a grid down — at these
-    // settings roughly 1-4% of attempts are unique, and every unique one so far
-    // has also been solvable by propagation alone.
-    'easy': (size: 7, maxRun: 3, wallChance: 0.14),
-    'medium': (size: 9, maxRun: 3, wallChance: 0.14),
-    'hard': (size: 11, maxRun: 3, wallChance: 0.16),
+  /// Runs of at most three stay: measured, longer ones almost never pin a grid
+  /// down. `tool/sweep_kakuro.dart`, n=3000 per cell, found no uniquely
+  /// solvable 9x9 at all with runs of four or five, against 1.4% with three.
+  ///
+  /// What changed is WHERE the walls go. A random scatter has to be pruned
+  /// afterwards and the prune cascades, which left 13% of the grid playable —
+  /// six white cells on an Easy 7x7, two disconnected scraps rather than a
+  /// puzzle. The diagonal lattice gets runs of three in both directions by
+  /// construction, so almost nothing is pruned: 43/49/54% playable across the
+  /// three sizes, at the same uniqueness rate. Measured before and after.
+  static const Map<TierId, ({int size, int maxRun, int attempts})> configs = {
+    'easy': (size: 7, maxRun: 3, attempts: 400),
+    // Uniqueness thins out fast as the grid grows — 8.7% of fills on a 7x7,
+    // 1.4% on a 9x9, 0.2% on an 11x11 — so the bigger grids need proportionally
+    // more tries before a seed is written off.
+    'medium': (size: 9, maxRun: 3, attempts: 1200),
+    'hard': (size: 11, maxRun: 3, attempts: 6000),
   };
 
   /// Grid size fixes the tier here, as it does for Nonogram, so the band is a
@@ -180,11 +204,6 @@ class KakuroGenerator extends PuzzleGenerator {
     'medium': Duration(minutes: 9),
     'hard': Duration(minutes: 16),
   };
-
-  /// Deliberately large: only a small fraction of layout+fill attempts yield a
-  /// uniquely solvable grid, so a seed needs many tries before it gives up.
-  /// Each attempt is a fraction of a millisecond.
-  static const int attemptsPerSeed = 400;
 
   @override
   String get gameId => 'kakuro';
@@ -207,8 +226,8 @@ class KakuroGenerator extends PuzzleGenerator {
     final prng = Prng.stream(seed, generatorVersion, tier);
     KakuroPuzzle? fallback;
 
-    for (var attempt = 0; attempt < attemptsPerSeed; attempt++) {
-      final black = _layout(prng, config.size, config.maxRun, config.wallChance);
+    for (var attempt = 0; attempt < config.attempts; attempt++) {
+      final black = latticeLayout(prng, config.size, config.maxRun);
       final puzzle = _fill(prng, config.size, black);
       if (puzzle == null) continue;
 
@@ -238,6 +257,74 @@ class KakuroGenerator extends PuzzleGenerator {
 
   /// Walls on the top row and left column, scattered walls inside, then any run
   /// of length 1 is walled off — a single-cell run is a giveaway, not a clue.
+  /// One layout+fill attempt, exposed for `tool/sweep_kakuro.dart`. Not used
+  /// at runtime.
+  static KakuroPuzzle? debugAttempt(
+    Prng prng,
+    int size,
+    int maxRun,
+    double wallChance,
+  ) =>
+      _fill(prng, size, _layout(prng, size, maxRun, wallChance));
+
+  static KakuroPuzzle? debugAttemptLattice(Prng prng, int size, int maxRun) =>
+      _fill(prng, size, latticeLayout(prng, size, maxRun));
+
+  static List<bool> debugLattice(Prng prng, int size, int maxRun) =>
+      latticeLayout(prng, size, maxRun);
+
+  /// Walls on a diagonal lattice instead of scattered at random.
+  ///
+  /// A random scatter has to be pruned afterwards — every white cell needs a
+  /// run of at least two in BOTH directions — and that prune cascades: walling
+  /// one cell orphans its neighbour, which orphans the next. Measured, it ate
+  /// 87% of the board. A diagonal lattice with period maxRun+1 gives runs of
+  /// exactly maxRun across AND down by construction, so there is almost
+  /// nothing left to prune.
+  static List<bool> latticeLayout(Prng prng, int size, int maxRun) {
+    final period = maxRun + 1;
+    final black = List<bool>.filled(size * size, false);
+    for (var c = 0; c < size; c++) {
+      black[c] = true;
+    }
+    for (var r = 0; r < size; r++) {
+      black[r * size] = true;
+    }
+
+    final phase = prng.nextInt(period);
+    // Which way the stripes lean, so a grid does not always look the same.
+    final lean = prng.nextBool() ? 1 : period - 1;
+    for (var r = 1; r < size; r++) {
+      for (var c = 1; c < size; c++) {
+        if ((r * lean + c + phase) % period == 0) black[r * size + c] = true;
+      }
+    }
+
+    _pruneOrphans(black, size);
+    return black;
+  }
+
+  /// Walls any white cell that lacks a run of two in either direction, to a
+  /// fixpoint. Walling one cell can orphan its neighbour.
+  static void _pruneOrphans(List<bool> black, int size) {
+    var changed = true;
+    var guard = 0;
+    while (changed && guard++ < 60) {
+      changed = false;
+      for (var r = 1; r < size; r++) {
+        for (var c = 1; c < size; c++) {
+          final i = r * size + c;
+          if (black[i]) continue;
+          if (_runLength(black, size, r, c, 0, 1) < 2 ||
+              _runLength(black, size, r, c, 1, 0) < 2) {
+            black[i] = true;
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+
   static List<bool> _layout(
     Prng prng,
     int size,

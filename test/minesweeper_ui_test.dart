@@ -82,17 +82,44 @@ void main() {
     return -1;
   }
 
-  testWidgets('opens with the first region already dug', (tester) async {
+  testWidgets('opens fully closed, and the first tap breaks ground',
+      (tester) async {
     await pumpApp(tester);
     await openLevel(tester);
 
     final state = stateOf(tester);
     expect(state.width, 9);
     expect(state.mineCount, 10);
-    expect(state.known[state.opening], Known.revealed);
-    expect(state.known.where((k) => k == Known.revealed).length,
+    expect(state.started, isFalse);
+    expect(
+      state.known.every((k) => k != Known.revealed),
+      isTrue,
+      reason: 'Minesweeper starts with every square closed',
+    );
+
+    // The first tap spends the puzzle's guaranteed opening, so a region opens
+    // wherever it lands.
+    await tester.tap(cellAt(state.opening));
+    await tester.pumpAndSettle();
+    final after = stateOf(tester);
+    expect(after.known[after.opening], Known.revealed);
+    expect(after.known.where((k) => k == Known.revealed).length,
         greaterThan(1));
-    expect(state.isSolved, isFalse);
+    expect(after.isSolved, isFalse);
+  });
+
+  testWidgets('the very first tap can never detonate', (tester) async {
+    await pumpApp(tester);
+    await openLevel(tester);
+
+    final mine = stateOf(tester).mines.indexOf(true);
+    await tester.tap(cellAt(mine));
+    await tester.pumpAndSettle();
+
+    expect(stateOf(tester).lost, isFalse,
+        reason: 'classic Minesweeper never kills you on move one');
+    expect(sessionOf(tester).mistakes, 0);
+    expect(stateOf(tester).started, isTrue);
   });
 
   testWidgets('tapping a hidden safe cell digs it', (tester) async {
@@ -141,26 +168,42 @@ void main() {
         reason: 'a flag is a deliberate "do not dig here"');
   });
 
-  testWidgets('walking into a mine costs a mistake but does not end the run',
+  testWidgets('one mine ends the game, and Try again restarts it',
       (tester) async {
     await pumpApp(tester);
     await openLevel(tester);
 
-    final state = stateOf(tester);
-    final mine = state.mines.indexOf(true);
+    // Break ground first: the opening tap is free by design.
+    await tester.tap(cellAt(stateOf(tester).opening));
+    await tester.pumpAndSettle();
 
+    final mine = stateOf(tester).mines.indexOf(true);
     await tester.tap(cellAt(mine));
     await tester.pumpAndSettle();
 
-    expect(sessionOf(tester).mistakes, 1);
-    expect(sessionOf(tester).isComplete, isFalse,
-        reason: 'a mine costs a star, it does not end the level');
+    expect(stateOf(tester).lost, isTrue);
     expect(stateOf(tester).detonated, contains(mine));
-
-    // Tapping the same mine again must not keep charging for it.
-    await tester.tap(cellAt(mine));
-    await tester.pumpAndSettle();
     expect(sessionOf(tester).mistakes, 1);
+    expect(sessionOf(tester).isComplete, isFalse);
+    expect(find.text('Boom'), findsOneWidget);
+
+    // The field is not merely dead, it is gone: the loss screen replaces the
+    // board rather than covering it.
+    expect(find.byKey(ValueKey('mine-cell-$mine')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('mine-cell-0')),
+      findsNothing,
+      reason: 'no board is left to tap at',
+    );
+
+    await tester.tap(find.byKey(const ValueKey('mine-retry')));
+    await tester.pumpAndSettle();
+
+    final fresh = stateOf(tester);
+    expect(fresh.lost, isFalse);
+    expect(fresh.started, isFalse, reason: 'back to a closed board');
+    expect(fresh.detonated, isEmpty);
+    expect(find.text('Boom'), findsNothing);
   });
 
   testWidgets('flag-first mode swaps tap and long press', (tester) async {

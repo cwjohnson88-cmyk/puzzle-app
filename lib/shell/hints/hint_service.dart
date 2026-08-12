@@ -25,6 +25,11 @@ class HintService {
     final result = module.applyHint(session);
     if (result == null) return null;
     session.hintsUsed++;
+    // A hint can finish the puzzle — most obviously the one a player spends on
+    // the last square. Nothing else was going to notice: the boards call
+    // markComplete from their own input paths, and a hint does not go through
+    // one.
+    if (module.isSolved(session)) session.markComplete();
     session.markChanged();
     return result;
   }

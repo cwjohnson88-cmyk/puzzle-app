@@ -89,10 +89,21 @@ Color _fade(Color c, double factor) => c.withValues(alpha: c.a * factor);
 /// composited onto the board and that is the surface the numbers were measured
 /// against. Only ever called for the handful of cells that hold the selected
 /// digit, never for all 81.
+/// The wash on every cell holding the selected digit.
+///
+/// This used to be `accentMuted`, which landed 20 in 255 from the peer wash
+/// flooding the selected cell's whole row, column and box — measured off a
+/// capture. Two pale blues that close read as one, and the player who asked for
+/// this feature reported it as not working at all while it was on and running.
+/// It is a real tint of the accent now: matching digits are the second loudest
+/// thing on the board, after the selected cell itself.
 Color _sameDigitWash(PuzzleTokens t) => _fade(
-      t.accentMuted,
-      t.board.computeLuminance() > 0.5 ? 1.0 : 0.75,
+      t.accent,
+      t.board.computeLuminance() > 0.5 ? 0.34 : 0.42,
     );
+
+/// Ceiling on a digit key. See the slab layout for why it exists.
+const double _padKeyMax = 64.0;
 
 class SudokuBoard extends StatefulWidget {
   final SudokuModule module;
@@ -384,14 +395,30 @@ class _SudokuBoardState extends State<SudokuBoard> {
               ),
             ),
           );
+          // The slab is exactly as tall as the keys need and no taller. It
+          // used to take everything the board left, which was fine while a key
+          // grew to fill it — but keys have a ceiling now, so the leftover
+          // showed up as a band of empty gold under a small keypad. The board
+          // gets the surplus instead and stays centred in it.
+          final slabHeight = math.max(
+            _slabFloor,
+            _padKeyMax * 3 +
+                _padGutter * 2 +
+                Space.md * 2 +
+                MediaQuery.paddingOf(context).bottom,
+          );
           return Column(
             children: [
-              SizedBox(
-                width: constraints.maxWidth,
-                height: boardSide,
-                child: Center(child: grid),
+              Expanded(
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  child: Center(child: grid),
+                ),
               ),
-              Expanded(child: _ControlSlab(child: pad)),
+              SizedBox(
+                height: math.min(slabHeight, constraints.maxHeight - boardSide),
+                child: _ControlSlab(child: pad),
+              ),
             ],
           );
         },
@@ -1084,7 +1111,13 @@ class _NumberPad extends StatelessWidget {
           toolWidth = Space.touchTarget;
           keyWidth = (constraints.maxWidth - gutters - toolWidth) / 3;
         }
-        keyWidth = math.max(keyWidth, 1.0);
+        // A key has a ceiling as well as a floor. The slab takes whatever the
+        // board leaves, and on a tall phone that was enough to inflate every
+        // digit to about 95dp — a keypad louder than the puzzle, and the first
+        // thing a player asked to have shrunk. Past this the slab keeps the
+        // spare height as air instead of spending it on the keys.
+        keyWidth = math.max(math.min(keyWidth, _padKeyMax), 1.0);
+        toolWidth = math.max(keyWidth * _toolOfKey, Space.touchTarget);
 
         // Then height: three rows and the two gutters between them.
         final heightLimit = (constraints.maxHeight - _padGutter * 2) / 3;
@@ -1095,7 +1128,7 @@ class _NumberPad extends StatelessWidget {
           // because a column of towers is what [_padAspect] exists to stop.
           keyHeight = math.min(heightLimit, keyWidth);
         }
-        keyHeight = math.max(keyHeight, 1.0);
+        keyHeight = math.max(math.min(keyHeight, _padKeyMax), 1.0);
 
         return Center(
           child: SizedBox(

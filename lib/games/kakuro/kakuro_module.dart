@@ -82,7 +82,7 @@ class KakuroModule extends LadderModule {
 
   @override
   List<Widget> buildActions(BuildContext context, GameSession session) =>
-      [KakuroPencilToggle(session: session)];
+      [KakuroEraseButton(session: session), KakuroPencilToggle(session: session)];
 
   @override
   Map<String, dynamic> serialize(GameSession session) {
@@ -224,6 +224,29 @@ class KakuroModule extends LadderModule {
     }
     return out;
   }
+
+  @override
+  bool isSolved(GameSession session) =>
+      (session.boardState as KakuroState).isSolved;
+
+  @override
+  String get objective =>
+      'Fill every white square with a digit so each run adds up to its clue.';
+
+  @override
+  List<String> get howToPlay => const [
+        'A run is a straight line of white squares, across or down, ending at a wall or the edge of the grid.',
+        'The number in the top right of a grey square is the total for the run going ACROSS to its right. The number in the bottom left is the total for the run going DOWN beneath it.',
+        'Fill the white squares with the digits 1 to 9 so every run adds up to its total.',
+        'No digit may repeat within a run. The same digit may appear again in a different run.',
+        'Tap a white square to select it, then tap a digit. A wrong digit turns red and costs a star.',
+      ];
+
+  @override
+  List<String> get tips => const [
+        'Digits that cannot possibly fit the selected square are greyed out on the keypad — that is the arithmetic done for you.',
+        'The extreme totals are the way in. A three-square run totalling 6 can only be 1+2+3; totalling 24 it can only be 7+8+9.',
+      ];
 
   @override
   List<GameSetting> get settings => const [showRunTotals, highlightRun];

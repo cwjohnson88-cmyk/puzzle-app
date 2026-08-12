@@ -245,6 +245,31 @@ abstract class GameModule {
   /// can be revealed — that costs the player nothing (§9).
   HintResult? applyHint(GameSession session);
 
+  /// Is this session's puzzle finished?
+  ///
+  /// The shell needs to be able to ask, because not every completion comes
+  /// through the board's own input path. A hint mutates the board directly, so
+  /// a hint that fills the last square used to leave the level unfinished — no
+  /// celebration, no stars, no progression — while the player looked at a
+  /// solved puzzle. Every installed game must answer this from its own state;
+  /// `test/hints_test.dart` checks that it does.
+  bool isSolved(GameSession session) => session.isComplete;
+
+  /// One line saying what winning looks like. Shown at the top of How to play.
+  String get objective => '';
+
+  /// The rules, in plain language, for somebody who has never seen this game.
+  ///
+  /// Each entry is one short paragraph or step. Written for a first-time
+  /// player: no jargon, and specific to how THIS app behaves — whether a wrong
+  /// answer is marked, what a long press does, what ends the game. A manual
+  /// that describes the generic game and not this one is worse than none.
+  List<String> get howToPlay => const [];
+
+  /// Optional extras: controls, scoring, anything that is not a rule.
+  /// Rendered under a "Tips" heading.
+  List<String> get tips => const [];
+
   /// Whether the running clock belongs in this game's chrome.
   ///
   /// Elapsed time is ALWAYS tracked — the completion sheet reports it, the

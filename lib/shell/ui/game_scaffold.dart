@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'widgets/game_settings_sheet.dart';
+import 'widgets/how_to_play.dart';
+
 import '../app.dart';
 import '../hints/hint_service.dart';
 import '../registry/game_module.dart';
@@ -386,10 +389,15 @@ class _PlayScreenState extends State<PlayScreen> {
                           : controller.pause();
                     },
                   ),
-                if ((narrow && (canPause || services.hints.enabled)) || isLadder)
-                  PopupMenuButton<String>(
+                // Always present now: it carries Settings, which every game
+                // has.
+                PopupMenuButton<String>(
                     onSelected: (v) {
                       switch (v) {
+                        case 'rules':
+                          showHowToPlay(context, widget.module);
+                        case 'settings':
+                          showGameSettings(context, widget.module);
                         case 'skip':
                           _skip();
                         case 'hint':
@@ -422,6 +430,18 @@ class _PlayScreenState extends State<PlayScreen> {
                           value: 'skip',
                           child: Text('Skip level'),
                         ),
+                      // Reaching this from the board matters: deciding the
+                      // screen is too bright, or that a helper should be on,
+                      // happens mid-puzzle. Leaving the level to change it
+                      // costs the player the thing they were doing.
+                      const PopupMenuItem(
+                        value: 'rules',
+                        child: Text('How to play'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'settings',
+                        child: Text('Settings'),
+                      ),
                     ],
                   ),
               ],

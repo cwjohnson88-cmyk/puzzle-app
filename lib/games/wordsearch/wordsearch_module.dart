@@ -21,10 +21,21 @@ export 'wordsearch_generator.dart'
 /// was validated. They are tier properties instead — Easy is orthogonal-only,
 /// Hard and Expert allow both.
 class WordSearchModule extends LadderModule {
+  /// How the word lists are read. Overridable for the same reason
+  /// `SeedManifestLoader` takes a reader: an asset load through the test
+  /// binding never completes after the first `testWidgets` case, so anything
+  /// that reaches for `rootBundle` simply hangs — which is why the Word Search
+  /// board could not be captured or driven in a widget test at all. Leave it
+  /// null in the app.
+  static Future<String> Function(String path)? debugAssetReader;
+
+  static Future<String> _read(String path) =>
+      (debugAssetReader ?? rootBundle.loadString)(path);
+
   late final WordSearchGenerator _generator = WordSearchGenerator(
     loadBank: () async => WordBank.parse(
-      await rootBundle.loadString('assets/wordlist/words.txt'),
-      await rootBundle.loadString('assets/wordlist/blocklist.txt'),
+      await _read('assets/wordlist/words.txt'),
+      await _read('assets/wordlist/blocklist.txt'),
     ),
   );
 
@@ -154,6 +165,27 @@ class WordSearchModule extends LadderModule {
     }
     return null;
   }
+
+  @override
+  bool isSolved(GameSession session) =>
+      (session.boardState as WordSearchState).isSolved;
+
+  @override
+  String get objective =>
+      'Find every word from the list, hidden in the grid of letters.';
+
+  @override
+  List<String> get howToPlay => const [
+        'The words under the grid are hidden inside it. Each runs in a straight line — across, down or diagonally — and on harder levels may run backwards.',
+        'Drag from the first letter of a word to its last letter. Let go, and if it matches a word on the list it is yours.',
+        'A found word is ringed on the grid and crossed off the list.',
+        'Find every word to finish. Tracing something that is not a word costs nothing.',
+      ];
+
+  @override
+  List<String> get tips => const [
+        'Start with the unusual letters. A J, Q, X or Z belongs to a word almost nothing else could be.',
+      ];
 
   @override
   List<GameSetting> get settings => const [highlightFound, showWordLengths];

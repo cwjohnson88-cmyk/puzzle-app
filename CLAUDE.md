@@ -7,7 +7,7 @@ Specification v0.2*. Section references below (§3, §13, …) point at that spe
 
 **All seven games are in.** Phases 1–7 of §12 are complete: the shell, plus
 Sudoku, Word Search, Nonogram, Kakuro, Minesweeper, Cryptogram and Jigsaw.
-283 tests green, analyzer clean, 1,020 shipped levels verified by the CI gate,
+334 tests green, analyzer clean, 1,020 shipped levels verified by the CI gate,
 Windows and web release builds run, Android built and installed on a real A42.
 
 The TapCount and NoteJar stubs are **no longer installed** — Sudoku and Jigsaw
@@ -137,14 +137,69 @@ the bands are calibrated numbers, not guesses.
 - **Nonogram / Kakuro / Minesweeper** — tier is board size, so the difficulty
   band is a consistency assertion, not a measurement. The real gate is
   solvability without guessing.
+- **Nonogram had the Sudoku bug, still live (fixed 2026-08-08).** The shell
+  counted a filled square that is not in the picture as a mistake, and the
+  board drew it exactly like a correct one — `_GridCell` was never even passed
+  the solution. It matters more here than in Sudoku: a nonogram is read line by
+  line off what is already on the grid, so one wrong square is not an isolated
+  error, it is a false premise under every deduction that follows, with nothing
+  to point at. Wrong fills render in the error colour now.
+  - Worth re-running whenever a game is touched: **does any board let the shell
+    count a mistake it never shows?** Cryptogram and Word Search count none at
+    all (a wrong trace simply does not match, and marking cryptogram letters
+    would give the puzzle away), Minesweeper and Kakuro both count and show.
+    Nonogram was the last one that didn't.
+  - Nonogram already dims a row or column's clues once that line is complete
+    (`isRowComplete` / `isColComplete`, behind a setting). Check before
+    building it again.
 - **Nonogram refined 2026-08-04.** Painting is driven by a `Listener` on the
   whole grid, not per-cell pan recognisers. The grid sits inside two
   `SingleChildScrollView`s and a scrollable beats a child's pan in the gesture
   arena every time, so dragging across five squares painted exactly one — the
   primary input method for the game did nothing. Scroll physics are suppressed
   while a paint is in progress so the two do not fight.
-- **Kakuro and Minesweeper needed no fixes.** Both are plain tap input with no
-  drag or coordinate mapping, which is precisely where every other board broke.
+- **"Kakuro and Minesweeper needed no fixes" was wrong**, and it was wrong
+  because nobody had LOOKED at them. Both games' input was fine, which is what
+  that claim was really based on; what was broken was everything else. The
+  capture rig (below) found all of it in one pass.
+  - **Kakuro shipped with no clue numbers at all.** `_CluePainter` was drawing
+    into a canvas 48 x **0**. A `CustomPaint` with no child and no explicit
+    size collapses to zero in any axis whose constraints are loose, and `Row`
+    hands its children loose cross-axis constraints unless told otherwise. The
+    fix is `crossAxisAlignment: CrossAxisAlignment.stretch` on the grid rows.
+    Nothing failed and nothing threw — the cells were still there and still
+    tappable, just blank, and a Kakuro without its sums is not a puzzle. If you
+    ever build a grid of `CustomPaint` cells again, print the painter's `size`
+    before believing it.
+  - The clue sums also drew in the platform's default face, because a
+    `TextStyle` built inside a painter inherits nothing from the theme. They
+    set `Type.family` now, which also restores the tabular figures that keep
+    two-digit sums aligned.
+  - **Kakuro grids were 13% playable** — an Easy 7x7 averaged **6.4** white
+    cells, in two disconnected scraps. The uniqueness tuning (runs of at most
+    three) was sound and is unchanged; the layout was the problem. Walls were
+    scattered at random and then pruned, because every white cell needs a run
+    of two in BOTH directions — and that prune cascades, walling one cell to
+    orphan the next. `latticeLayout` puts the walls on a diagonal of period
+    `maxRun + 1`, which gives runs of three both ways by construction, so
+    almost nothing is pruned. Measured with `tool/sweep_kakuro.dart` (n=3000):
+    **41/50/53% playable**, 20/40/65 white cells, at the same uniqueness rate.
+    Longer runs still do not work — no unique 9x9 at all with runs of four or
+    five. Bigger grids need proportionally more tries (8.7% of fills are unique
+    on a 7x7, 0.2% on an 11x11), which is what `attempts` per tier is for.
+  - **Minesweeper's dug and undug cells differed by 9 in 255** — under four
+    percent, for the one distinction the entire game is played on. Undug ground
+    is a solid tone with a light top-left and dark bottom-right edge now, so
+    the frontier reads at a glance. Gap measured at 35/255 after.
+  - **Nonogram capped its cell size at 34dp**, so a 5x5 sat small in the middle
+    of an empty phone screen with room to spare. The cap is 56 now; large grids
+    never reach it.
+  - The '⌫' character was the erase key in Kakuro and Cryptogram (Sudoku
+    had already been fixed). It renders as nothing in any face that lacks it,
+    and this app deliberately ships **no font fallback**, so on web that key
+    was simply blank. All three use `Icons.backspace_outlined`.
+  - Kakuro now has an erase button in the action bar next to the pencil, for
+    the same reason Sudoku does.
 - **Kakuro** was the hard one. Random fills give runs with middling sums and
   therefore many solutions — measured, 59 of 60 grids had five or more. Short
   runs (2-3 cells) and a low/high digit bias per row and column are what make it
@@ -275,6 +330,163 @@ the bands are calibrated numbers, not guesses.
     pieces are never pulled apart, and the live drag is deliberately NOT
     clamped — a piece has to be able to leave the mat visually on its way down
     to the drawer.
+
+## Player fixes, 2026-08-08 (second round)
+
+- **The Sudoku keypad had no ceiling.** The slab takes whatever the board
+  leaves, and a key grew to fill it — about 95dp on a tall phone, a keypad
+  louder than the puzzle. Keys cap at `_padKeyMax` (64) and the slab is now
+  sized to its keys instead of taking the remainder, so the surplus goes to the
+  board rather than showing up as a band of empty gold.
+- **Same-digit highlighting was on the whole time and read as broken.** It was
+  `accentMuted`, which measured **20 in 255** from the peer wash flooding the
+  selected cell's row, column and box. Two pale blues that close read as one.
+  It is a real tint of the accent now (0.34 light / 0.42 dark) — second loudest
+  thing on the board after the selected cell. Worth remembering: "the setting
+  does nothing" can mean "the setting is invisible".
+- **Settings are reachable from inside a game**, via the three-dot menu:
+  theme (Auto/Light/Dark) plus that game's own options, in a sheet over the
+  board. Deciding the screen is too bright happens mid-puzzle, and leaving a
+  level to fix it costs the player the thing they were doing.
+  `GameSettingTile` is shared with the settings screen so both render the same.
+  - This put the three-dot menu back on Jigsaw, which was asked to lose it. It
+    was removed when the only thing in it was Pause for a clock Jigsaw does not
+    run; it carries Settings now. `test/play_chrome_test.dart` states that.
+- **Minesweeper plays by the original rules again**:
+  - **Opens fully closed.** `MinesweeperState.fresh` no longer pre-reveals. The
+    guaranteed opening still exists and is still what the no-guess proof rests
+    on — it is spent on the player's first tap instead, wherever that lands
+    (`beginAt`), and the first tap can never detonate. That keeps the verified
+    puzzle intact while starting the way Minesweeper always has.
+  - **One mine ends the game.** It used to cost a star and carry on, which took
+    the tension out of every tap. The field shows every mine, an overlay says
+    so, and Try again restarts the level. `lost` is serialized.
+  - **A lost game replaces the board, it does not cover it.** The first cut was
+    a translucent sheet over the field, which reads as "you can still play
+    this" — you cannot. The field goes; a large mine and Try again are all that
+    is left.
+  - **Mines are drawn, not borrowed.** Material has no bomb; the board used to
+    put a plain filled circle there, which reads as a counter. `_MinePainter`
+    draws body, spikes and a glint.
+- **Word Search rings its found words** rather than washing the cells. The ring
+  is a `foregroundDecoration` on the grid, so it draws over the letters without
+  another layer, and it follows the word's direction — diagonals get a slanted
+  capsule, as on paper.
+- **Jigsaw pieces never rotate.** The audit turned up a 'Rotate pieces' toggle
+  in Settings that nothing read; it is removed rather than implemented. The
+  geometry, the snapping and the tray all assume a piece sits the way it was
+  cut, and on a phone a piece you have to find AND turn is a different, much
+  harder game. `test/jigsaw_test.dart` pins the exposed keys so it cannot creep
+  back. (An old `jigsaw.rotation` row may still sit in a player's settings
+  table; nothing reads it.)
+- **Level tiles were 84dp wide** (four across). A level number is a label, not
+  the thing you came to look at, and a sixty-level tier needed a lot of
+  scrolling to scan. `_maxCellExtent` is 62 — five across at 375dp, still well
+  over the touch target.
+- A `TextStyle` built by hand carries **no font family**, wherever it is: the
+  Kakuro clue painter hit this, and so did a `FilledButton.styleFrom(textStyle:)`
+  on the new loss screen, which rendered "Try again" in the platform face. If a
+  style is being constructed rather than copied from the theme, check the face.
+- Worth an audit pass whenever settings are touched: list every `GameSetting`
+  and grep for a reader. One toggle in the app did nothing at all, and two more
+  did something invisible.
+
+## Hints (2026-08-08)
+
+Hints were built, rationed and charged for, and nothing had ever checked that
+one helps. `test/hints_test.dart` states the contract and runs it against every
+ladder game:
+
+- a hint on a fresh board returns something, with a description;
+- **every hint changes the board** — compared by serializing before and after,
+  because a hint that returns a cheerful message and does nothing looks like
+  success to any loop that only watches the return value;
+- no hint ever puts something WRONG on the board (`mistakes` stays 0);
+- asking repeatedly **finishes the puzzle** rather than giving up part-way.
+  Word Search is the one documented exception: its hint reveals a word's first
+  letter, never the word, so it can only point.
+
+**The bug it found: a hint that filled the last square did not finish the
+level.** The boards call `markComplete` from their own input paths, and a hint
+does not go through one — so a player spending their last hint on the last cell
+got a solved board, no celebration, no stars and no progression.
+`GameModule.isSolved(session)` is new and every installed game answers it from
+its own state; `HintService.use` checks it after applying. The test that pins
+this solves a board by hand except one square and spends a hint on it.
+
+Also worth knowing: hints are **off by default** (§9), so the service returns
+null until the player opts in. That is intentional, and the test states it
+rather than working around it.
+
+## Every game explains itself (2026-08-08)
+
+`GameModule` carries `objective`, `howToPlay` and `tips`, rendered by
+`showHowToPlay` as a sheet. Reachable from **two** places, because a newcomer
+and a stuck player are in different spots: the help icon on the level select
+(deciding whether to try the game at all) and How to play in the board's
+three-dot menu (the question occurring mid-puzzle).
+
+Write them for somebody who has never seen the game, and write them about THIS
+app rather than the generic game — whether a wrong answer is marked, what a
+long press does, what ends the run. `test/how_to_play_test.dart` requires every
+installed game to have an objective and at least three steps, insists each line
+reads as a sentence, and rejects words the app invented for itself (tier, seed,
+module, generator, widget). A game that ships without rules fails the suite.
+
+## Boards at their biggest (2026-08-08)
+
+Everything above had only ever been looked at on **level 1 of the easiest
+tier** — the smallest board each game owns. Layout breaks at the other end, and
+`hardest_<game>.png` in the goldens is that end, built straight through
+`LevelLauncher` because those tiers are locked.
+
+- **Minesweeper Expert is 30x16.** Fitted to a phone that gave 11dp cells,
+  clamped up to a 14dp floor — a third of a fingertip, on the one game where a
+  mis-tap detonates a mine and costs a mistake. The board was always inside
+  scroll views; it just shrank itself out of usability before they could do
+  anything. The floor is a **touch target now (34dp)** and big boards scroll.
+- **Nonogram Expert is 20x20**, which came out at 13dp squares with clue
+  numbers to match. Same fix: the floor is 26dp and it scrolls.
+- Nonogram clue numbers now use a **narrower unit than a grid square**
+  (0.72 of one). The widest 20x20 row clue is eight numbers, which at a full
+  cell was 208dp of a 375dp screen — over half the phone spent on the gutter.
+  The numbers are sized off that unit rather than off the cell, so a clue can
+  never overflow its own slot: sizing them off the cell and guessing the ratio
+  overflowed the stacked column clues twice, at 0.62 and again at 0.72.
+- Still open: on a phone a 20x20 nonogram is mostly gutter whatever you do.
+  The real answer is a **sticky clue gutter** that stays put while the grid
+  scrolls under it. Not built — it would sit on top of the `Listener`-based
+  painting path, which is delicate (see the 2026-08-04 note).
+
+## The capture rig
+
+`test/golden_capture_test.dart` renders each game at phone size (375x812 at
+DPR 2) with the real fonts loaded off disk, in both themes.
+
+```bash
+flutter test --update-goldens test/golden_capture_test.dart
+```
+
+**Look at the PNGs.** They are the artifact; the test asserting they match is
+secondary. Every defect in the Kakuro/Minesweeper/Nonogram list above was
+invisible to 280 passing tests and obvious in one glance at a capture.
+
+Fresh boards are not enough. Capture **mid-play** too — a fresh grid hides
+found-word highlighting, crosses, flags and wrong entries, which is most of
+what a board actually looks like while it is being played — and capture the
+**hardest tier**, which is where layout gives way.
+
+Two things the rig needs, both of which cost an afternoon to work out:
+
+- A widget test runs in a **fake-async zone**, so real file I/O never completes
+  inside one. That is the real reason behind the `rootBundle` note below.
+  Anything the app loads from assets has to be read synchronously up front and
+  served from memory — the manifests already were, and Word Search's word lists
+  now are, via `WordSearchModule.debugAssetReader`. Without it the Word Search
+  capture sat on the level select forever and looked like a locked level.
+- Captures assert `find.byType(PlayScreen)` before shooting. A capture that
+  never reached the board is worse than no capture: it looks like a screenshot
+  of a design decision.
 
 ## Adding a game
 

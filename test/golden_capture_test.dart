@@ -4,7 +4,15 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_app/games/minesweeper/minesweeper_board.dart';
+import 'package:puzzle_app/games/minesweeper/minesweeper_generator.dart';
+import 'package:puzzle_app/games/minesweeper/minesweeper_solver.dart';
+import 'package:puzzle_app/games/nonogram/nonogram_board.dart';
+import 'package:puzzle_app/games/nonogram/nonogram_generator.dart';
+import 'package:puzzle_app/games/nonogram/nonogram_solver.dart';
 import 'package:puzzle_app/games/sudoku/sudoku_board.dart';
+import 'package:puzzle_app/games/wordsearch/wordsearch_board.dart';
+import 'package:puzzle_app/games/wordsearch/wordsearch_module.dart';
 import 'package:puzzle_app/games/sudoku/sudoku_module.dart';
 import 'package:puzzle_app/games/sudoku/sudoku_solver.dart';
 import 'package:puzzle_app/shell/app.dart';
@@ -13,10 +21,15 @@ import 'package:puzzle_app/shell/persistence/db.dart';
 import 'package:puzzle_app/shell/persistence/settings_store.dart';
 import 'package:puzzle_app/shell/progression/seed_manifest.dart';
 import 'package:puzzle_app/shell/progression/unlock_service.dart';
+import 'package:puzzle_app/shell/registry/game_module.dart';
 import 'package:puzzle_app/shell/registry/registry.dart';
 import 'package:puzzle_app/shell/scoring/score_service.dart';
 import 'package:puzzle_app/shell/session/game_controller.dart';
+import 'package:puzzle_app/shell/session/level_launcher.dart';
 import 'package:puzzle_app/shell/session/session_repository.dart';
+import 'package:puzzle_app/shell/theme/dark.dart';
+import 'package:puzzle_app/shell/theme/light.dart';
+import 'package:puzzle_app/shell/ui/game_scaffold.dart';
 
 /// Screenshot harness for the visual refinement pass.
 ///
@@ -104,6 +117,12 @@ void main() {
 
   setUpAll(loadRealFonts);
 
+  final wordlists = {
+    for (final name in ['words.txt', 'blocklist.txt'])
+      'assets/wordlist/$name':
+          File(_join('assets', ['wordlist', name])).readAsStringSync(),
+  };
+
   final manifests = {
     for (final f in Directory('assets/manifests').listSync().whereType<File>())
       f.path.replaceAll(r'\', '/'): f.readAsStringSync(),
@@ -116,6 +135,12 @@ void main() {
   // completion captures pin their own value below.
   setUp(() async {
     GameController.debugElapsedOverride = Duration.zero;
+    // Word Search reads its word lists through rootBundle. A widget test runs
+    // in a fake-async zone, so real I/O never completes inside it — the board
+    // simply never opened, and the capture sat on the level select. Served
+    // from memory, read synchronously up front, exactly as the manifests are.
+    WordSearchModule.debugAssetReader = (path) async =>
+        wordlists[path] ?? (throw StateError('no word list'));
     TestWidgetsFlutterBinding.ensureInitialized();
     db = AppDatabase.withExecutor(NativeDatabase.memory());
     final settings = SettingsStore(db);
@@ -139,6 +164,7 @@ void main() {
 
   tearDown(() {
     GameController.debugElapsedOverride = null;
+    WordSearchModule.debugAssetReader = null;
     return db.close();
   });
 
@@ -171,6 +197,22 @@ void main() {
       tester.widget<SudokuBoard>(find.byType(SudokuBoard)).session.boardState
           as SudokuState;
 
+  /// Taps a game's home tile, scrolling it into view first. On a phone the
+  /// later games sit below the fold.
+  Future<void> openGame(WidgetTester tester, String name) async {
+    final tile = find.text(name);
+    if (tile.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        tile,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openSudokuLevelOne(WidgetTester tester) async {
     await tester.tap(find.text('Sudoku'));
     await tester.pumpAndSettle();
@@ -202,6 +244,41 @@ void main() {
     }
     expect(find.text('Solved'), findsOneWidget,
         reason: 'the completion celebration is the thing being captured');
+  }
+
+  // The hardest tier of every ladder game, at phone size.
+  //
+  // Everything above opens level 1 of the easiest tier — the smallest board
+  // each game has. Layout breaks at the other end: a 20x20 nonogram, an 11x11
+  // kakuro, the longest cryptogram text. Built straight through LevelLauncher
+  // rather than by tapping, because those tiers are locked.
+  for (final module in installedModules.whereType<LadderModule>()) {
+    testWidgets('${module.id} hardest tier — light', (tester) async {
+      tester.view.physicalSize = const Size(750, 1624);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+
+      final tier = module.tiers.last;
+      final launched =
+          await LevelLauncher(services).launch(module, tier.id, 0);
+
+      await tester.pumpWidget(ServicesScope(
+        services: services,
+        child: MaterialApp(
+          theme: lightTheme(darkTokens(const Color(0xFF2F55C4)).accent),
+          home: PlayScreen(
+            module: module,
+            session: launched.session,
+            par: launched.par,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(PlayScreen),
+        matchesGoldenFile('goldens/hardest_${module.id}.png'),
+      );
+    });
   }
 
   for (final dark in [false, true]) {
@@ -268,6 +345,29 @@ void main() {
       await shoot(tester, 'sudoku_midplay_$mode');
     });
 
+    // Selecting a cell that holds a digit should light every other cell
+    // holding that digit. The mid-play capture selects a BLANK cell, so it
+    // never showed this.
+    testWidgets('sudoku same-digit highlight — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openSudokuLevelOne(tester);
+      final state = stateOf(tester);
+      final withDigit =
+          [for (var i = 0; i < 81; i++) if (state.values[i] != 0) i].first;
+      await tester.tap(find.byKey(ValueKey('sudoku-cell-$withDigit')));
+      await tester.pumpAndSettle();
+      await shoot(tester, 'sudoku_samedigit_$mode');
+    });
+
+    testWidgets('how to play — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Minesweeper');
+      await tester.tap(find.byKey(const ValueKey('level-select-rules')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('How to play'), findsOneWidget);
+      await shoot(tester, 'howtoplay_$mode');
+    });
+
     testWidgets('completion sheet — $mode', (tester) async {
       GameController.debugElapsedOverride = completionTime;
       await pumpPhone(tester, dark: dark);
@@ -278,6 +378,120 @@ void main() {
       expect(find.text('Solved'), findsOneWidget,
           reason: 'the completion sheet is the thing being captured');
       await shoot(tester, 'completion_$mode');
+    });
+
+    // The four games that never had a visual pass. Captured fresh, at phone
+    // size, through the real home screen — the same rig that caught every
+    // layout defect this project has shipped.
+    for (final game in ['Kakuro', 'Minesweeper', 'Nonogram', 'Word Search']) {
+      testWidgets('${game.toLowerCase()} board, fresh — $mode', (tester) async {
+        await pumpPhone(tester, dark: dark);
+        await openGame(tester, game);
+        await tester.tap(find.text('1'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PlayScreen), findsOneWidget,
+            reason: 'the capture is worthless if it never reached the board');
+        await shoot(
+          tester,
+          '${game.toLowerCase().replaceAll(' ', '')}_fresh_$mode',
+        );
+      });
+    }
+
+    testWidgets('cryptogram board, fresh — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Cryptogram');
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+      await shoot(tester, 'cryptogram_fresh_$mode');
+    });
+
+    // Mid-play, which is where a board actually lives. A fresh grid hides
+    // everything: found-word highlighting, crosses, flags, a wrong guess.
+    testWidgets('nonogram mid-play — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Nonogram');
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+
+      final board = tester.widget<NonogramBoard>(find.byType(NonogramBoard));
+      final state = board.session.boardState as NonogramState;
+      for (var i = 0; i < state.marks.length; i++) {
+        if (i % 3 == 0) {
+          state.marks[i] = state.solution[i] ? Cell.filled : Cell.empty;
+        }
+      }
+      // One square filled that does not belong — the case the board used to
+      // count against the player and never show.
+      state.marks[[
+        for (var i = 0; i < state.solution.length; i++)
+          if (!state.solution[i]) i,
+      ].last] = Cell.filled;
+      board.session.markChanged();
+      await tester.pumpAndSettle();
+      await shoot(tester, 'nonogram_midplay_$mode');
+    });
+
+    testWidgets('minesweeper mid-play — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Minesweeper');
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+
+      final board =
+          tester.widget<MinesweeperBoard>(find.byType(MinesweeperBoard));
+      final state = board.session.boardState as MinesweeperState;
+      // A few flags, one of them wrong — a real board always has one.
+      var flagged = 0;
+      for (var i = 0; i < state.mines.length && flagged < 4; i++) {
+        if (state.mines[i] && state.known[i] != Known.revealed) {
+          state.flags.add(i);
+          flagged++;
+        }
+      }
+      for (var i = 0; i < state.mines.length; i++) {
+        if (!state.mines[i] && state.known[i] != Known.revealed) {
+          state.flags.add(i);
+          break;
+        }
+      }
+      board.session.markChanged();
+      await tester.pumpAndSettle();
+      await shoot(tester, 'minesweeper_midplay_$mode');
+    });
+
+    testWidgets('minesweeper game over — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Minesweeper');
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+
+      final board =
+          tester.widget<MinesweeperBoard>(find.byType(MinesweeperBoard));
+      final state = board.session.boardState as MinesweeperState;
+      // Break ground, then walk into a mine.
+      await tester.tap(find.byKey(ValueKey('mine-cell-${state.opening}')));
+      await tester.pumpAndSettle();
+      final mine = state.mines.indexOf(true);
+      await tester.tap(find.byKey(ValueKey('mine-cell-$mine')));
+      await tester.pumpAndSettle();
+
+      await shoot(tester, 'minesweeper_gameover_$mode');
+    });
+
+    testWidgets('word search mid-play — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Word Search');
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+
+      final board =
+          tester.widget<WordSearchBoard>(find.byType(WordSearchBoard));
+      final state = board.session.boardState as WordSearchState;
+      state.found.addAll([0, 1, 2]);
+      board.session.markChanged();
+      await tester.pumpAndSettle();
+      await shoot(tester, 'wordsearch_midplay_$mode');
     });
 
     // §6 asks for the mid-star-pop frame as well as the settled one, and it is

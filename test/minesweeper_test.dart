@@ -160,14 +160,26 @@ void main() {
           sessionId: 's1',
         );
 
-    test('the opening region is already revealed on a fresh board', () async {
+    test('a fresh board is fully closed, and beginAt opens the region',
+        () async {
       final s = await session('beginner', 111);
       final state = s.boardState as MinesweeperState;
+      expect(state.started, isFalse);
+      expect(state.known.every((k) => k != Known.revealed), isTrue,
+          reason: 'Minesweeper starts closed; the opening is spent on the '
+              'first tap instead');
+
+      // Whatever the player aims at, the guaranteed opening is what gets
+      // spent — that is what the no-guess proof was built on.
+      final mine = state.mines.indexOf(true);
+      state.beginAt(mine);
       expect(state.known[state.opening], Known.revealed);
       expect(
         state.known.where((k) => k == Known.revealed).length,
         greaterThan(1),
       );
+      expect(state.detonated, isEmpty);
+      expect(state.lost, isFalse);
       expect(state.isSolved, isFalse);
     });
 

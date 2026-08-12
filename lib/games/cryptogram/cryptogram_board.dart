@@ -327,7 +327,8 @@ class _Keyboard extends StatelessWidget {
               ),
             _Key(
               key: const ValueKey('crypto-key-clear'),
-              label: '⌫',
+              label: 'Clear',
+              icon: Icons.backspace_outlined,
               tokens: tokens,
               dimmed: false,
               onTap: onClear,
@@ -341,6 +342,10 @@ class _Keyboard extends StatelessWidget {
 
 class _Key extends StatelessWidget {
   final String label;
+
+  /// Drawn instead of [label] when set. A bare '⌫' renders as nothing in
+  /// any face that lacks the glyph, and the app ships no font fallback.
+  final IconData? icon;
   final PuzzleTokens tokens;
   final bool dimmed;
   final VoidCallback onTap;
@@ -351,6 +356,7 @@ class _Key extends StatelessWidget {
     required this.tokens,
     required this.dimmed,
     required this.onTap,
+    this.icon,
   });
 
   @override
@@ -369,13 +375,20 @@ class _Key extends StatelessWidget {
             border: Border.all(color: tokens.gridLine),
           ),
           child: Center(
-            child: Text(
-              label,
-              style: Type.cellDigit.copyWith(
-                fontSize: 15,
-                color: dimmed ? tokens.textDisabled : tokens.textPrimary,
-              ),
-            ),
+            child: icon != null
+                ? Icon(
+                    icon,
+                    size: 18,
+                    color: dimmed ? tokens.textDisabled : tokens.textPrimary,
+                    semanticLabel: label,
+                  )
+                : Text(
+                    label,
+                    style: Type.cellDigit.copyWith(
+                      fontSize: 15,
+                      color: dimmed ? tokens.textDisabled : tokens.textPrimary,
+                    ),
+                  ),
           ),
         ),
       ),

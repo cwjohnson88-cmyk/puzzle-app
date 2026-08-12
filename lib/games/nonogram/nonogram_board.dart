@@ -69,8 +69,10 @@ class _NonogramBoardState extends State<NonogramBoard> {
   final GlobalKey _gridKey = GlobalKey();
   bool _painting = false;
   double _cellSize = 0;
-  int _rowClueWidth = 1;
-  int _colClueHeight = 1;
+  /// Gutter sizes in pixels, not in cells: clue numbers use a narrower unit
+  /// than grid squares do.
+  double _rowGutter = 0;
+  double _colGutter = 0;
 
   /// Grid cell under a screen position, or null if the point is on a clue
   /// gutter or outside the grid.
@@ -78,8 +80,8 @@ class _NonogramBoardState extends State<NonogramBoard> {
     final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || _cellSize <= 0) return null;
     final local = box.globalToLocal(global);
-    final x = local.dx - _cellSize * _rowClueWidth;
-    final y = local.dy - _cellSize * _colClueHeight;
+    final x = local.dx - _rowGutter;
+    final y = local.dy - _colGutter;
     if (x < 0 || y < 0) return null;
     final c = (x / _cellSize).floor();
     final r = (y / _cellSize).floor();
@@ -215,13 +217,31 @@ class _NonogramBoardState extends State<NonogramBoard> {
         final totalCols = size + rowClueWidth;
         final totalRows = size + colClueHeight;
         final available = constraints.biggest.shortestSide - Space.md * 2;
+        // The upper bound used to be 34, which had a 5x5 rendering at two
+        // thirds the width it had room for and sitting in the middle of an
+        // otherwise empty phone screen — small cells to tap for no reason. A
+        // comfortable touch target is 48, so that is the floor of the ceiling;
+        // large grids never reach it and are unaffected.
+        // Same rule at both ends: never smaller than a finger can hit, never
+        // bigger than it needs to be. A 20x20 fitted to a phone came out at
+        // 13dp with clue numbers to match — the grid scrolls, so shrinking it
+        // that far bought nothing and cost legibility.
         final cell = (available /
                 (totalCols > totalRows ? totalCols : totalRows))
-            .clamp(9.0, 34.0);
+            .clamp(26.0, 56.0);
+
+        // Clue numbers do not need a whole square each. At 20x20 the widest
+        // row clue is eight numbers, which at a full cell was 208dp of a 375dp
+        // screen — half the phone spent on the gutter, with six columns of
+        // actual puzzle left beside it. A digit is much narrower than a square.
+        // The numbers are sized off this unit rather than off the cell, so a
+        // clue can never overflow its own slot whatever the face's metrics
+        // are. Guessing the ratio the other way round overflowed twice.
+        final clueUnit = cell * 0.72;
 
         _cellSize = cell;
-        _rowClueWidth = rowClueWidth;
-        _colClueHeight = colClueHeight;
+        _rowGutter = clueUnit * rowClueWidth;
+        _colGutter = clueUnit * colClueHeight;
 
         final physics = _painting
             ? const NeverScrollableScrollPhysics()
@@ -242,7 +262,8 @@ class _NonogramBoardState extends State<NonogramBoard> {
                   onPointerCancel: (_) => _endPaint(),
                   child: KeyedSubtree(
                     key: _gridKey,
-                    child: _buildTable(t, cell, rowClueWidth, colClueHeight),
+                    child: _buildTable(
+                        t, cell, clueUnit, rowClueWidth, colClueHeight),
                   ),
                 ),
               ),
@@ -264,6 +285,7 @@ class _NonogramBoardState extends State<NonogramBoard> {
   Widget _buildTable(
     PuzzleTokens t,
     double cell,
+    double clueUnit,
     int rowClueWidth,
     int colClueHeight,
   ) {
@@ -275,11 +297,14 @@ class _NonogramBoardState extends State<NonogramBoard> {
       children: [
         Row(
           children: [
-            SizedBox(width: cell * rowClueWidth, height: cell * colClueHeight),
+            SizedBox(
+                width: clueUnit * rowClueWidth,
+                height: clueUnit * colClueHeight),
             for (var c = 0; c < size; c++)
               _ColumnClue(
                 clue: _state.colClues[c],
                 cell: cell,
+                unit: clueUnit,
                 height: colClueHeight,
                 tokens: t,
                 done: dim && _state.isColComplete(c),
@@ -293,6 +318,7 @@ class _NonogramBoardState extends State<NonogramBoard> {
               _RowClue(
                 clue: _state.rowClues[r],
                 cell: cell,
+                unit: clueUnit,
                 width: rowClueWidth,
                 tokens: t,
                 done: dim && _state.isRowComplete(r),
@@ -302,6 +328,8 @@ class _NonogramBoardState extends State<NonogramBoard> {
                 _GridCell(
                   index: r * size + c,
                   mark: _state.marks[r * size + c],
+                  wrong: _state.marks[r * size + c] == Cell.filled &&
+                      !_state.solution[r * size + c],
                   cell: cell,
                   tokens: t,
                   heavyRight: (c + 1) % 5 == 0 && c != size - 1,
@@ -317,6 +345,15 @@ class _NonogramBoardState extends State<NonogramBoard> {
 class _GridCell extends StatelessWidget {
   final int index;
   final Cell mark;
+
+  /// A filled square that is not part of the picture.
+  ///
+  /// The shell counts one of these as a mistake, so the board has to show it —
+  /// the same rule Sudoku learned the hard way. It matters more here than
+  /// there: a nonogram is solved line by line from what is already on the
+  /// grid, so one wrong square is not an isolated error, it is a false premise
+  /// under every deduction that follows, and the player has no way to find it.
+  final bool wrong;
   final double cell;
   final PuzzleTokens tokens;
   final bool heavyRight;
@@ -325,6 +362,7 @@ class _GridCell extends StatelessWidget {
   const _GridCell({
     required this.index,
     required this.mark,
+    required this.wrong,
     required this.cell,
     required this.tokens,
     required this.heavyRight,
@@ -339,7 +377,9 @@ class _GridCell extends StatelessWidget {
         width: cell,
         height: cell,
         decoration: BoxDecoration(
-          color: mark == Cell.filled ? tokens.cellFilled : tokens.cellEmpty,
+          color: mark == Cell.filled
+              ? (wrong ? tokens.error : tokens.cellFilled)
+              : tokens.cellEmpty,
           border: Border(
             right: BorderSide(
               color: heavyRight ? tokens.gridLineStrong : tokens.gridLine,
@@ -370,6 +410,9 @@ class _GridCell extends StatelessWidget {
 class _RowClue extends StatelessWidget {
   final List<int> clue;
   final double cell;
+
+  /// Width of one clue number's slot. Narrower than a grid square.
+  final double unit;
   final int width;
   final PuzzleTokens tokens;
   final bool done;
@@ -378,6 +421,7 @@ class _RowClue extends StatelessWidget {
   const _RowClue({
     required this.clue,
     required this.cell,
+    required this.unit,
     required this.width,
     required this.tokens,
     required this.done,
@@ -387,7 +431,7 @@ class _RowClue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: cell * width,
+      width: unit * width,
       height: cell,
       padding: const EdgeInsets.only(right: Space.xs),
       decoration: BoxDecoration(
@@ -407,7 +451,7 @@ class _RowClue extends StatelessWidget {
               child: Text(
                 '$n',
                 style: Type.cellDigit.copyWith(
-                  fontSize: cell * 0.5,
+                  fontSize: unit * 0.66,
                   color: done ? tokens.textDisabled : tokens.textPrimary,
                 ),
               ),
@@ -421,6 +465,9 @@ class _RowClue extends StatelessWidget {
 class _ColumnClue extends StatelessWidget {
   final List<int> clue;
   final double cell;
+
+  /// Height of one clue number's slot.
+  final double unit;
   final int height;
   final PuzzleTokens tokens;
   final bool done;
@@ -429,6 +476,7 @@ class _ColumnClue extends StatelessWidget {
   const _ColumnClue({
     required this.clue,
     required this.cell,
+    required this.unit,
     required this.height,
     required this.tokens,
     required this.done,
@@ -439,7 +487,7 @@ class _ColumnClue extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: cell,
-      height: cell * height,
+      height: unit * height,
       padding: const EdgeInsets.only(bottom: Space.xs),
       decoration: BoxDecoration(
         border: Border(
@@ -456,7 +504,7 @@ class _ColumnClue extends StatelessWidget {
             Text(
               '$n',
               style: Type.cellDigit.copyWith(
-                fontSize: cell * 0.5,
+                fontSize: unit * 0.66,
                 color: done ? tokens.textDisabled : tokens.textPrimary,
               ),
             ),

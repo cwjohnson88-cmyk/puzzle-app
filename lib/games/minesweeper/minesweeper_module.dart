@@ -104,6 +104,7 @@ class MinesweeperModule extends LadderModule {
       'flags': s.flags.toList()..sort(),
       'detonated': s.detonated.toList()..sort(),
       'flagMode': s.flagMode,
+      'lost': s.lost,
     };
   }
 
@@ -126,6 +127,7 @@ class MinesweeperModule extends LadderModule {
         flags: (board['flags'] as List).cast<int>().toSet(),
         detonated: (board['detonated'] as List).cast<int>().toSet(),
         flagMode: board['flagMode'] as bool? ?? false,
+        lost: board['lost'] as bool? ?? false,
       ),
     );
   }
@@ -147,6 +149,30 @@ class MinesweeperModule extends LadderModule {
       focus: cell,
     );
   }
+
+  @override
+  bool isSolved(GameSession session) =>
+      (session.boardState as MinesweeperState).isSolved;
+
+  @override
+  String get objective =>
+      'Uncover every square that does not hide a mine.';
+
+  @override
+  List<String> get howToPlay => const [
+        'The board starts completely closed. Tap anywhere to break ground — your first tap is always safe.',
+        'An uncovered square shows how many mines touch it, counting all eight neighbours. A blank square touches none, so its neighbours open automatically.',
+        'Use those numbers to work out where the mines are. Long-press a square to flag a mine; long-press again to take the flag off.',
+        'Hitting a mine ends the game. There is no second chance — every mine is shown, and you start the level again.',
+        'You win when every safe square is uncovered. You do not have to flag the mines to finish.',
+        'Every board can be solved by reasoning from the opening. You are never forced to guess.',
+      ];
+
+  @override
+  List<String> get tips => const [
+        'A 1 with exactly one closed neighbour left: that neighbour is a mine. A number with as many flags round it as its value: every other neighbour is safe.',
+        'Tapping a number that already has all its mines flagged opens the rest of its neighbours at once.',
+      ];
 
   @override
   List<GameSetting> get settings => const [flagFirst, chordTap];

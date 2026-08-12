@@ -19,9 +19,17 @@ export 'cryptogram_generator.dart'
 /// with numbers instead of letters and no given words, so it belongs behind a
 /// mode switch rather than a second tile. Not built yet.
 class CryptogramModule extends LadderModule {
+  /// How the corpus is read. Overridable for the same reason Word Search's
+  /// word lists are: a widget test runs in a fake-async zone, so real asset
+  /// I/O never completes inside one and anything reaching for `rootBundle`
+  /// simply hangs. Leave it null in the app.
+  static Future<String> Function(String path)? debugAssetReader;
+
+  static Future<String> _read(String path) =>
+      (debugAssetReader ?? rootBundle.loadString)(path);
+
   late final CryptogramGenerator _generator = CryptogramGenerator(
-    loadCorpus: () =>
-        rootBundle.loadString('assets/cryptogram_texts/texts.json'),
+    loadCorpus: () => _read('assets/cryptogram_texts/texts.json'),
   );
 
   static const showFrequencies = GameSetting(
@@ -150,6 +158,29 @@ class CryptogramModule extends LadderModule {
     }
     return null;
   }
+
+  @override
+  bool isSolved(GameSession session) =>
+      (session.boardState as CryptogramState).isSolved;
+
+  @override
+  String get objective =>
+      'Crack the code and reveal the hidden sentence.';
+
+  @override
+  List<String> get howToPlay => const [
+        'Every letter of the sentence has been swapped for another, the same way throughout. If D stands for E in one word, it stands for E everywhere.',
+        'The code letter is printed under each blank. Tap a blank, then tap a letter to say what it stands for.',
+        'Guessing a letter fills in every blank carrying that code letter at once.',
+        'No letter ever stands for itself, and the answer is always a real, readable sentence.',
+        'Wrong guesses are not marked and cost nothing. If a word stops making sense, change your mind.',
+      ];
+
+  @override
+  List<String> get tips => const [
+        'Short words are the way in: a one-letter word is A or I, and the commonest three-letter word is THE.',
+        'The number beside each code letter is how often it appears. The commonest letter in English is E, then T, A, O and N.',
+      ];
 
   @override
   List<GameSetting> get settings => const [showFrequencies, flagConflicts];

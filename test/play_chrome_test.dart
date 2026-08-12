@@ -61,18 +61,24 @@ void main() {
         label: 'Chrome test',
       );
 
-  testWidgets('a jigsaw carries no clock, no pause and no overflow menu',
-      (tester) async {
+  testWidgets('a jigsaw carries no clock and no pause', (tester) async {
     final module = JigsawModule()..bindShell(services);
     await pumpPlay(tester, module, jigsawSession(module));
 
     expect(find.byIcon(Icons.pause_rounded), findsNothing);
     expect(find.byIcon(Icons.pause), findsNothing);
-    expect(
-      find.byType(PopupMenuButton<String>),
-      findsNothing,
-      reason: 'the three-dot menu existed only to hold pause',
-    );
+
+    // The three-dot menu is back, but not for pause. It was removed when the
+    // only thing in it was a pause button for a clock this game does not run;
+    // it carries Settings now, which every game has and which a player wants
+    // to reach without abandoning the board.
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Pause'), findsNothing);
+    expect(find.text('Resume'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     expect(
       find.textContaining(RegExp(r'^\d+:\d\d$')),
       findsNothing,

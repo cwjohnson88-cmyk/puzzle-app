@@ -145,6 +145,32 @@ void main() {
     expect(stateOf(tester).values[white], 0);
   });
 
+  testWidgets('the erase button clears the selected cell', (tester) async {
+    await pumpApp(tester);
+    await openLevel(tester);
+
+    final state = stateOf(tester);
+    final white = firstWhite(state);
+    await tester.tap(cellAt(white));
+    await tester.pumpAndSettle();
+
+    // A deliberately wrong digit, which is exactly what needs erasing.
+    await tester.tap(find.byKey(
+      ValueKey('kakuro-pad-${state.solution[white] == 9 ? 1 : 9}'),
+    ));
+    await tester.pumpAndSettle();
+    expect(stateOf(tester).values[white], isNot(0));
+
+    await tester.tap(find.byKey(const ValueKey('kakuro-erase')));
+    await tester.pumpAndSettle();
+    expect(stateOf(tester).values[white], 0);
+
+    final button = tester.widget<IconButton>(
+      find.byKey(const ValueKey('kakuro-erase')),
+    );
+    expect(button.onPressed, isNull, reason: 'nothing left to erase');
+  });
+
   testWidgets('arrow keys walk past walls to the next playable cell',
       (tester) async {
     await pumpApp(tester);

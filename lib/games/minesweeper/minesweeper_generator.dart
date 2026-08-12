@@ -43,6 +43,10 @@ class MinesweeperState {
 
   bool flagMode;
 
+  /// Set when a mine goes off. One is enough: the game is over and the only
+  /// way on is to start the level again.
+  bool lost;
+
   MinesweeperState({
     required this.width,
     required this.height,
@@ -52,6 +56,7 @@ class MinesweeperState {
     required this.flags,
     required this.detonated,
     this.flagMode = false,
+    this.lost = false,
   });
 
   factory MinesweeperState.fresh(MinesweeperPuzzle p) {
@@ -65,10 +70,26 @@ class MinesweeperState {
       flags: <int>{},
       detonated: <int>{},
     );
-    // The first click is free and always opens a region, so do it up front
-    // rather than making the player guess blindly at an empty grid.
-    MinesweeperSolver.reveal(state.board, p.opening, known);
+    // Deliberately NOT opened. The board starts the way Minesweeper has always
+    // started — every square closed. The guaranteed opening still exists and
+    // is still what the no-guess proof rests on; it is just spent on the
+    // player's first tap instead of before they arrive. See `beginAt`.
     return state;
+  }
+
+  /// Has the player broken ground yet?
+  bool get started => known.contains(Known.revealed);
+
+  /// The first tap. Opens the guaranteed region, plus wherever the player
+  /// actually tapped if that is safe, and never detonates.
+  ///
+  /// Classic Minesweeper never kills you on move one, and this puzzle's
+  /// solvability was verified from [opening] specifically — so the first tap
+  /// spends that opening whatever the player aimed at, and their own cell opens
+  /// too when it is not a mine.
+  void beginAt(int cell) {
+    MinesweeperSolver.reveal(board, opening, known);
+    if (!mines[cell]) MinesweeperSolver.reveal(board, cell, known);
   }
 
   Board get board => Board(width: width, height: height, mines: mines);
@@ -76,6 +97,8 @@ class MinesweeperState {
   int get mineCount => mines.where((m) => m).length;
 
   int get flagsRemaining => mineCount - flags.length;
+
+
 
   bool get isSolved {
     for (var i = 0; i < mines.length; i++) {

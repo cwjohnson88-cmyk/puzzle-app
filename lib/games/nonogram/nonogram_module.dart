@@ -163,6 +163,30 @@ class NonogramModule extends LadderModule {
   }
 
   @override
+  bool isSolved(GameSession session) =>
+      (session.boardState as NonogramState).isSolved;
+
+  @override
+  String get objective =>
+      'Use the number clues to work out which squares are filled, and reveal the hidden picture.';
+
+  @override
+  List<String> get howToPlay => const [
+        'The numbers beside each row and above each column give the runs of filled squares in that line, in order.',
+        'A clue of 3 1 means three filled squares, then at least one gap, then one filled square. Gaps can be any length, and the line may start and end empty.',
+        'Tap a square to fill it. Drag to fill several at once.',
+        'Switch to cross mode to mark squares you have worked out are empty. Crosses cost nothing and are how you keep track — most of the puzzle is deciding what is NOT filled.',
+        'Filling a square that is not part of the picture turns it red and costs a star. Crossing a square you should have filled costs nothing.',
+        'Every puzzle can be solved one line at a time, by reasoning alone.',
+      ];
+
+  @override
+  List<String> get tips => const [
+        'Start with the biggest clues. In a ten-wide row, a clue of 8 leaves only three positions, and the squares all three share must be filled.',
+        'A line\'s clues fade once it is finished, so you can see at a glance what is left.',
+      ];
+
+  @override
   List<GameSetting> get settings => const [autoCross, dimCompletedClues];
 }
 
