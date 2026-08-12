@@ -98,3 +98,29 @@ end of a long session is the most tired reader in the room.
 
 **Verify claims against artifacts.** Run the test, open the screenshot. A report that something
 works is not evidence that it works.
+
+## RTK — use it for these, never for Flutter
+
+`rtk` (`~/.local/bin/rtk.exe`) compresses verbose command output. **Measured on this repo**,
+not taken on faith:
+
+| Prefix with `rtk` | Measured |
+|---|---|
+| `rtk git log`, `git diff`, `git show` | 10.8 KB → 1.2 KB (**89%**) |
+| `rtk ls`, `rtk find`, `rtk tree` | 8.0 KB → 2.3 KB (**71%**) |
+| `rtk grep` / `rtk rg` | groups by file, strips whitespace |
+
+### ⛔ Never `rtk test` a Flutter command
+
+`rtk test flutter test …` compressed 88% and **threw away the failure reason** — it reports
+which test failed but not the expectation, the actual value, or the `reason:` string. RTK has
+no Flutter or Dart handler; its generic test wrapper does not understand Flutter's format.
+Run `flutter test`, `flutter analyze` and `dart run` **bare**.
+
+(RTK's own instructions claim prefixing is "always safe". On this project that is false, which
+is why it is not installed globally and why its 141-line instruction block was not kept.)
+
+### Do not bother on already-small output
+
+`rtk git status` went 55 → 115 bytes: the header costs more than it saves. Use it where output
+is genuinely verbose, which is the only place it pays.
