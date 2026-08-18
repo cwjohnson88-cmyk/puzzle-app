@@ -168,6 +168,15 @@ class KakuroModule extends LadderModule {
       var remaining = run.sum;
       var blanks = 0;
       for (final c in run.cells) {
+        // The mask is "what may go in THIS cell", so the target is always
+        // treated as the blank being solved for — never folded into `used`.
+        // Without this, selecting a cell that already holds a digit computed
+        // the mask for the run's OTHER blank: it counted the selected cell's
+        // own value as fixed and greyed out every digit that could replace it.
+        if (c == cell) {
+          blanks++;
+          continue;
+        }
         final v = s.values[c];
         if (v == 0) {
           blanks++;

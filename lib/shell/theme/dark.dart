@@ -9,6 +9,7 @@ PuzzleTokens darkTokens(Color accent) => PuzzleTokens(
       board: const Color(0xFF16161A),
       gridLine: const Color(0xFF34343A),
       gridLineStrong: const Color(0xFF6E6E78),
+      clueWall: const Color(0xFF4A4A52),
       cellFilled: const Color(0xFFECECEE),
       cellEmpty: const Color(0xFF16161A),
       textPrimary: const Color(0xFFECECEE),

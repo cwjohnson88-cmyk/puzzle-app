@@ -16,12 +16,13 @@ export 'sudoku_generator.dart' show SudokuPuzzle, SudokuState;
 class SudokuModule extends LadderModule {
   final SudokuGenerator _generator = SudokuGenerator();
 
-  static const highlightDuplicates = GameSetting(
-    key: 'highlight_duplicates',
-    label: 'Highlight duplicates',
-    type: SettingType.toggle,
-    defaultValue: true,
-  );
+  // 'Highlight duplicates' was retired: since red-means-wrong, a duplicate in a
+  // row/column/box is ALWAYS a wrong (red) cell, so the toggle's only visible
+  // effect was deepening an already-red stain by ~18/255 — an invisible no-op,
+  // and its "meaningful" version (marking the correct cells a wrong digit
+  // collides with) fights the hard rule against making correct cells look
+  // wrong. The deeper stain for a wrong-and-duplicated cell is kept, always on
+  // and unconditional, in the board.
 
   static const showPencilMarks = GameSetting(
     key: 'show_pencil_marks',
@@ -152,6 +153,10 @@ class SudokuModule extends LadderModule {
     // a cell the player will never reconcile with what is on their board.
     for (var i = 0; i < 81; i++) {
       if (!s.isGiven(i) && s.values[i] != 0 && s.values[i] != s.solution[i]) {
+        // A hint is undoable as its own move. Without this, applyHint mutated
+        // the board without touching the undo history, so the next Undo
+        // reverted an unrelated earlier move instead of the hint.
+        s.rememberGroup([i]);
         s.values[i] = 0;
         return HintResult(
           'Removed an incorrect entry at ${_describe(i)}',
@@ -163,9 +168,17 @@ class SudokuModule extends LadderModule {
     final deduction = SudokuSolver.nextPlacement(s.values);
     if (deduction == null) return null;
 
+    final autoRemove = shell.settingValue<bool>(id, autoRemoveCandidates);
+    final bit = bitOf(deduction.digit);
+    s.rememberGroup([
+      deduction.cell,
+      if (autoRemove)
+        for (final p in peers[deduction.cell])
+          if (s.pencil[p] & bit != 0) p,
+    ]);
     s.values[deduction.cell] = deduction.digit;
     s.pencil[deduction.cell] = 0;
-    if (shell.settingValue<bool>(id, autoRemoveCandidates)) {
+    if (autoRemove) {
       _clearPeerPencil(s, deduction.cell, deduction.digit);
     }
     s.selected = deduction.cell;
@@ -213,7 +226,6 @@ class SudokuModule extends LadderModule {
 
   @override
   List<GameSetting> get settings => const [
-        highlightDuplicates,
         highlightSameDigit,
         showPencilMarks,
         autoRemoveCandidates,

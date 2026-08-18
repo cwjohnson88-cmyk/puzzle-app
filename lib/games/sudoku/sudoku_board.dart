@@ -165,6 +165,10 @@ class _SudokuBoardState extends State<SudokuBoard> {
     if (_state.isGiven(cell)) return;
 
     if (_state.pencilMode) {
+      // A pencil mark only shows on an empty cell, so toggling one on a cell
+      // that already holds a digit does nothing visible — but it still recorded
+      // a phantom move the next Undo would silently spend. Ignore it.
+      if (_state.values[cell] != 0) return;
       _state.remember(cell);
       _state.pencil[cell] ^= bitOf(digit);
       widget.session.markChanged();
@@ -181,7 +185,21 @@ class _SudokuBoardState extends State<SudokuBoard> {
       return;
     }
 
-    _state.remember(cell);
+    final correct = digit == _state.solution[cell];
+    final bit = bitOf(digit);
+    final autoRemove = correct && _setting(SudokuModule.autoRemoveCandidates);
+
+    // Snapshot every cell this entry will touch BEFORE touching any of them:
+    // the entered cell, plus the peers whose pencil marks auto-remove is about
+    // to strip. Remembering only the entered cell used to let one Undo revert
+    // the digit while leaving those peer marks destroyed for good.
+    _state.rememberGroup([
+      cell,
+      if (autoRemove)
+        for (final p in peers[cell])
+          if (_state.pencil[p] & bit != 0) p,
+    ]);
+
     _state.values[cell] = digit;
     _state.pencil[cell] = 0;
 
@@ -191,14 +209,13 @@ class _SudokuBoardState extends State<SudokuBoard> {
     // board never blocks, reverts, shakes or nags.
     _settleCell = cell;
     _settleToken++;
-    _settleCorrect = digit == _state.solution[cell];
+    _settleCorrect = correct;
 
-    if (digit != _state.solution[cell]) {
+    if (!correct) {
       // Counting a wrong digit as a mistake is what makes the star thresholds
       // in §5 mean anything.
       widget.session.recordMistake();
-    } else if (_setting(SudokuModule.autoRemoveCandidates)) {
-      final bit = bitOf(digit);
+    } else if (autoRemove) {
       for (final p in peers[cell]) {
         _state.pencil[p] &= ~bit;
       }
@@ -269,6 +286,19 @@ class _SudokuBoardState extends State<SudokuBoard> {
       return KeyEventResult.handled;
     }
 
+    // The keys below act on a cell. If the board was typed into before any cell
+    // was tapped, default the caret to the first playable cell — otherwise the
+    // first digit or backspace on a freshly opened board was silently dropped,
+    // because _enter/_erase bail on a null selection. (Arrows already handle a
+    // null selection through `current` above.)
+    if (_state.selected == null) {
+      var target = 0;
+      while (target < 80 && _state.isGiven(target)) {
+        target++;
+      }
+      _select(target);
+    }
+
     if (key == LogicalKeyboardKey.backspace ||
         key == LogicalKeyboardKey.delete ||
         key == LogicalKeyboardKey.digit0 ||
@@ -306,9 +336,11 @@ class _SudokuBoardState extends State<SudokuBoard> {
     // §3.5: under reduce motion nothing animates and everything is drawn at its
     // end state, so a reduce-motion screenshot is identical to a settled one.
     final reduced = Motion.reduced(context);
-    final conflicts = _setting(SudokuModule.highlightDuplicates)
-        ? _state.conflicts()
-        : const <int>{};
+    // Always on, no longer a setting: a wrong digit that also duplicates one in
+    // its row/column/box gets a deeper red stain than a lone wrong one. Only a
+    // wrong (red) cell is ever in this set, so it never restains a correct cell
+    // — see the retired 'Highlight duplicates' note in SudokuModule.
+    final conflicts = _state.conflicts();
 
     final selected = _state.selected;
     final selectedDigit =

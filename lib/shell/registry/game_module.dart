@@ -255,6 +255,15 @@ abstract class GameModule {
   /// `test/hints_test.dart` checks that it does.
   bool isSolved(GameSession session) => session.isComplete;
 
+  /// Releases any off-database resources a session owns — files on disk, most
+  /// obviously — when that session is thrown away.
+  ///
+  /// Called from every path that discards a session: the gallery delete, a
+  /// progress reset, and free-play completion (a free-play game keeps no run
+  /// record, so finishing it deletes the session row outright). Default no-op;
+  /// only Jigsaw, which imports a photo per puzzle, has anything to release.
+  Future<void> disposeSessionResources(GameSession session) async {}
+
   /// One line saying what winning looks like. Shown at the top of How to play.
   String get objective => '';
 

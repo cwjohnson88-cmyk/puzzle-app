@@ -38,10 +38,32 @@ both ways by construction, so almost nothing is pruned. Measured with `tool/swee
   middling sums and therefore many solutions. Short runs plus a per-row/column low/high digit
   bias are what pin it down. **Do not "simplify" those.**
 
+## `candidatesFor` computes the mask for THIS cell, so it skips the target
+
+`KakuroModule.candidatesFor(s, cell)` must treat `cell` as the blank being solved for and never
+fold its current value into `used`/`remaining`. It used to iterate the whole run without
+excluding the target, so **selecting a cell that already held a digit computed the mask for the
+run's other blank** — it counted the selected cell's own value as fixed and greyed out every
+digit that could replace it, exactly when a player was trying to fix a wrong entry. The mask for
+a cell must not depend on what is currently in it. `test/kakuro_test.dart` asserts that invariant
+(mask when empty == mask when filled). The mask is advisory only — the pad does not block a
+dimmed digit — but an advisory that lies is still a defect.
+
 ## Input
 
 Plain tap, no drag, no coordinate mapping — which is why Kakuro never had the gesture bugs the
 other boards did. Keep it that way.
+
+The running-totals row is **reserved whenever totals are on** (a blank placeholder line when no
+cell is selected), so the first tap does not grow the pad and jump the vertically-centred grid up
+under the finger.
+
+Clue sums are drawn in `textPrimary` on the `clueWall` token (darker than the wall in dark theme),
+measured 5.35:1 light / 7.44:1 dark — the sums are the puzzle, so their contrast is not optional.
+
+The whole app is **portrait-locked** (`main.dart`) — the board sizes off the shorter edge and
+stacks the pad beneath it in a plain Column, which overflows the keypad off-screen in landscape.
+Do not assume a landscape layout exists.
 
 Kakuro has an erase button in the action bar next to the pencil, for the same reason Sudoku
 does: the pad's ⌫ is the last key of many and players do not find it.

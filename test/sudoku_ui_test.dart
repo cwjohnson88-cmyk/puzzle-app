@@ -487,4 +487,116 @@ void main() {
       expect(resumed.values[cell], resumed.solution[cell]);
     }
   });
+
+  testWidgets('undo restores the peer pencil marks auto-remove stripped',
+      (tester) async {
+    // Entering a digit with auto-remove on strips that candidate from up to
+    // twenty peers. Remembering only the entered cell used to make Undo put
+    // the digit back while leaving those peer marks destroyed for good.
+    await services.settings
+        .setGameSetting('sudoku', SudokuModule.autoRemoveCandidates, true);
+    await pumpApp(tester);
+    await openFirstLevel(tester);
+
+    final state = stateOf(tester);
+    final target = state.values.indexOf(0);
+    final digit = state.solution[target];
+    // A peer of the target that is empty, so its pencil mark is real and this
+    // is not testing a mark nothing would render.
+    final peer =
+        peers[target].firstWhere((p) => state.values[p] == 0);
+    state.pencil[peer] = bitOf(digit) | bitOf(otherDigit(digit));
+    sessionOf(tester).markChanged();
+    await tester.pumpAndSettle();
+
+    await tapCell(tester, target);
+    await tapDigit(tester, digit); // correct -> auto-remove runs
+    await tester.pumpAndSettle();
+    expect(stateOf(tester).pencil[peer] & bitOf(digit), 0,
+        reason: 'the candidate was stripped, which is the feature working');
+
+    await tester.tap(find.byKey(const ValueKey('sudoku-undo')));
+    await tester.pumpAndSettle();
+
+    final after = stateOf(tester);
+    expect(after.values[target], 0, reason: 'the entry is undone');
+    expect(after.pencil[peer], bitOf(digit) | bitOf(otherDigit(digit)),
+        reason: 'and the peer pencil marks come back with it');
+  });
+
+  testWidgets('a spent hint is undoable as its own move', (tester) async {
+    // applyHint used to mutate the board without touching the undo history, so
+    // the next Undo reverted an unrelated earlier move instead of the hint.
+    await services.settings
+        .set(SettingsStore.kHintsEnabled, true);
+    await pumpApp(tester);
+    await openFirstLevel(tester);
+
+    // Make one ordinary move first, so "undo reverts the hint, not this" is a
+    // real distinction.
+    final state = stateOf(tester);
+    final firstCell = state.values.indexOf(0);
+    await tapCell(tester, firstCell);
+    await tapDigit(tester, state.solution[firstCell]);
+    await tester.pumpAndSettle();
+
+    final module =
+        installedModules.whereType<SudokuModule>().first;
+    final hinted = module.applyHint(sessionOf(tester));
+    sessionOf(tester).markChanged();
+    await tester.pumpAndSettle();
+    expect(hinted, isNotNull);
+    final hintCell = hinted!.focus as int;
+    expect(stateOf(tester).values[hintCell], isNot(0));
+
+    await tester.tap(find.byKey(const ValueKey('sudoku-undo')));
+    await tester.pumpAndSettle();
+
+    final after = stateOf(tester);
+    expect(after.values[hintCell], 0,
+        reason: 'undo reverts the hint itself');
+    expect(after.values[firstCell], after.solution[firstCell],
+        reason: 'and leaves the earlier move alone');
+  });
+
+  testWidgets('a digit typed before any cell is tapped is not dropped',
+      (tester) async {
+    await pumpApp(tester);
+    await openFirstLevel(tester);
+
+    // A freshly opened board has no caret. The keyboard used to drop the first
+    // digit and backspace here because _enter/_erase bail on a null selection.
+    expect(stateOf(tester).selected, isNull);
+
+    final state = stateOf(tester);
+    var firstPlayable = 0;
+    while (state.isGiven(firstPlayable)) {
+      firstPlayable++;
+    }
+    final digit = state.solution[firstPlayable];
+
+    await tester.sendKeyEvent(_digitKeys[digit - 1]);
+    await tester.pumpAndSettle();
+
+    final after = stateOf(tester);
+    expect(after.selected, firstPlayable,
+        reason: 'the caret defaulted to the first playable cell');
+    expect(after.values[firstPlayable], digit,
+        reason: 'and the first keypress landed');
+  });
 }
+
+/// Any digit that is not [digit], for seeding a second pencil mark.
+int otherDigit(int digit) => digit == 9 ? 1 : digit + 1;
+
+const _digitKeys = [
+  LogicalKeyboardKey.digit1,
+  LogicalKeyboardKey.digit2,
+  LogicalKeyboardKey.digit3,
+  LogicalKeyboardKey.digit4,
+  LogicalKeyboardKey.digit5,
+  LogicalKeyboardKey.digit6,
+  LogicalKeyboardKey.digit7,
+  LogicalKeyboardKey.digit8,
+  LogicalKeyboardKey.digit9,
+];

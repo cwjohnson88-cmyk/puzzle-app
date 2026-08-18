@@ -15,6 +15,11 @@ class PuzzleTokens extends ThemeExtension<PuzzleTokens> {
   final Color board;
   final Color gridLine;
   final Color gridLineStrong;
+
+  /// Fill of a Kakuro wall / clue cell. Equal to [gridLineStrong] in light;
+  /// darker in dark theme so the light clue sums drawn on it clear AA (the
+  /// sums are the puzzle, so their contrast is not optional).
+  final Color clueWall;
   final Color cellFilled;
   final Color cellEmpty;
   final Color textPrimary;
@@ -75,6 +80,7 @@ class PuzzleTokens extends ThemeExtension<PuzzleTokens> {
     required this.board,
     required this.gridLine,
     required this.gridLineStrong,
+    required this.clueWall,
     required this.cellFilled,
     required this.cellEmpty,
     required this.textPrimary,
@@ -105,6 +111,7 @@ class PuzzleTokens extends ThemeExtension<PuzzleTokens> {
     Color? board,
     Color? gridLine,
     Color? gridLineStrong,
+    Color? clueWall,
     Color? cellFilled,
     Color? cellEmpty,
     Color? textPrimary,
@@ -130,6 +137,7 @@ class PuzzleTokens extends ThemeExtension<PuzzleTokens> {
         board: board ?? this.board,
         gridLine: gridLine ?? this.gridLine,
         gridLineStrong: gridLineStrong ?? this.gridLineStrong,
+        clueWall: clueWall ?? this.clueWall,
         cellFilled: cellFilled ?? this.cellFilled,
         cellEmpty: cellEmpty ?? this.cellEmpty,
         textPrimary: textPrimary ?? this.textPrimary,
@@ -160,6 +168,7 @@ class PuzzleTokens extends ThemeExtension<PuzzleTokens> {
       board: c(board, other.board),
       gridLine: c(gridLine, other.gridLine),
       gridLineStrong: c(gridLineStrong, other.gridLineStrong),
+      clueWall: c(clueWall, other.clueWall),
       cellFilled: c(cellFilled, other.cellFilled),
       cellEmpty: c(cellEmpty, other.cellEmpty),
       textPrimary: c(textPrimary, other.textPrimary),

@@ -58,12 +58,26 @@ class SudokuState {
   bool isGiven(int i) => givens[i] != 0;
 
   /// Records the state of [cell] so it can be restored. Call before mutating.
-  void remember(int cell) {
-    history.add(SudokuMove(
-      cell: cell,
-      value: values[cell],
-      pencil: pencil[cell],
-    ));
+  void remember(int cell) => rememberGroup([cell]);
+
+  /// Snapshots several cells as ONE undoable move.
+  ///
+  /// Entering a digit with "Auto-remove candidates" on does not touch one cell,
+  /// it strips that digit from the pencil marks of up to twenty peers as well —
+  /// and a hint does the same. Recording only the entered cell meant Undo put
+  /// the digit back but left the peer pencil marks destroyed, quietly throwing
+  /// away work the player had done. One move now carries every cell it changed,
+  /// and [undo] restores all of them together.
+  void rememberGroup(Iterable<int> cells) {
+    final snapshot = <int, ({int value, int pencil})>{};
+    for (final cell in cells) {
+      snapshot.putIfAbsent(
+        cell,
+        () => (value: values[cell], pencil: pencil[cell]),
+      );
+    }
+    if (snapshot.isEmpty) return;
+    history.add(SudokuMove(snapshot));
     // A long game is thousands of entries; there is no reason to keep them all.
     if (history.length > 200) history.removeAt(0);
   }
@@ -78,10 +92,12 @@ class SudokuState {
   int? undo() {
     if (history.isEmpty) return null;
     final move = history.removeLast();
-    values[move.cell] = move.value;
-    pencil[move.cell] = move.pencil;
-    selected = move.cell;
-    return move.cell;
+    for (final entry in move.cells.entries) {
+      values[entry.key] = entry.value.value;
+      pencil[entry.key] = entry.value.pencil;
+    }
+    selected = move.primary;
+    return move.primary;
   }
 
   /// Is there anything in the selected cell to get rid of?
@@ -133,16 +149,16 @@ class SudokuState {
 }
 
 /// One reversible change to a cell.
+/// One undoable move: the prior value and pencil mask of every cell it changed.
+///
+/// The first cell entered is the [primary] one — the caret returns there on
+/// undo, and it is what [remember] records for a single-cell change.
 class SudokuMove {
-  final int cell;
-  final int value;
-  final int pencil;
+  final Map<int, ({int value, int pencil})> cells;
 
-  const SudokuMove({
-    required this.cell,
-    required this.value,
-    required this.pencil,
-  });
+  const SudokuMove(this.cells);
+
+  int get primary => cells.keys.first;
 }
 
 class SudokuGenerator extends PuzzleGenerator {
@@ -215,7 +231,13 @@ class SudokuGenerator extends PuzzleGenerator {
     final config = _digging[tier] ?? _digging['easy']!;
 
     List<int>? best;
-    var bestScore = -1;
+    // Below any real score, INCLUDING the -1 an unsolvable dig earns. Starting
+    // at -1 made the documented fallback dead code: `score > bestScore` is
+    // `-1 > -1` == false, so a run in which every attempt was unsolvable left
+    // `best` null and the `best!` below threw instead of keeping one. No
+    // shipped seed hits that (they are verified at build), but the fallback
+    // the comment promises has to actually exist.
+    var bestScore = -2;
     for (var attempt = 0; attempt < config.attempts; attempt++) {
       final givens = _dig(prng, solution, config);
       final rating = SudokuSolver.rate(givens);

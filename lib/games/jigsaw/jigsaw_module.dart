@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../shell/registry/game_module.dart';
 import 'jigsaw_gallery.dart';
+import 'jigsaw_image.dart';
 import 'jigsaw_state.dart';
 
 export 'jigsaw_geometry.dart'
@@ -96,6 +97,15 @@ class JigsawModule extends FreePlayModule {
   /// the completion sheet at the end; it just does not sit there counting.
   @override
   bool get showsTimer => false;
+
+  /// The imported photo and its thumbnail live on disk, not in the database, so
+  /// deleting the session row alone would orphan them. This is what the gallery
+  /// delete, a progress reset, and finishing a puzzle all route through.
+  @override
+  Future<void> disposeSessionResources(GameSession session) async {
+    final state = session.boardState as JigsawState;
+    await JigsawImages.discard(state.imagePath, state.thumbnailPath);
+  }
 
   @override
   Widget buildEntry(BuildContext context) => JigsawGallery(module: this);

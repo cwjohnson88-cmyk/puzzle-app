@@ -261,19 +261,4 @@ abstract final class KakuroSolver {
     }
     return true;
   }
-
-  /// One deduction for the hint service: the cell propagation can pin down that
-  /// the player has not filled yet.
-  static ({int cell, int digit})? nextPlacement(
-    int cellCount,
-    List<Run> runs,
-    List<List<int>> runsOfCell,
-    List<int> entered,
-    List<int> solution,
-  ) {
-    for (var i = 0; i < cellCount; i++) {
-      if (entered[i] == 0) return (cell: i, digit: solution[i]);
-    }
-    return null;
-  }
 }

@@ -46,3 +46,6 @@ app.*.map.json
 
 # RTK's local tee logs (full uncompressed output); filters.toml IS committed
 .rtk/cache/
+
+# Flutter golden-test failure artifacts (transient)
+test/failures/

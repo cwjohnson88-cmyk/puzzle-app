@@ -57,6 +57,10 @@ beside it — **pull that file before working in the area.**
 | **If the shell counts a mistake, the board must show it.** Wrong twice — Sudoku, then Nonogram. | `visual.md` |
 | **Colours come from `PuzzleTokens` only.** Never hardcode a `Color` in a widget. | `visual.md` |
 | **A hand-built `TextStyle` carries no font family.** Bitten twice. Set the face explicitly. | `visual.md` |
+| **A free-play (Jigsaw) finished session must be DELETED** — deletion is the only way "done" is represented; leaving the row lingers the puzzle and reopens it broken. | `architecture.md` |
+| **The play clock stops on background.** A lifecycle hook that only flushes leaves the `Stopwatch` running and inflates elapsed. | `architecture.md` |
+| **Undo must restore every cell a move changed** (Sudoku auto-remove touches ~20 peers). One move carries all of them. | `sudoku.md` |
+| **Portrait only.** Every board overflows in landscape; the lock is in `main.dart`. | `input-and-layout.md` |
 | **Never use '⌫' or any bare character as an icon** — this app ships no font fallback, so it renders as nothing. | `visual.md` |
 | **Never remove the Windows `ExcludeSemantics` wrapper** in `app.dart`. Release builds access-violate without it. | `android-and-offline.md` |
 | **Never run two `flutter test` invocations at once** — they fight over `sqlite3.dll`. Serialise, including across sub-agents. | `testing.md` |

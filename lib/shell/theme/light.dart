@@ -11,6 +11,7 @@ PuzzleTokens lightTokens(Color accent) => PuzzleTokens(
       board: const Color(0xFFFFFFFF),
       gridLine: const Color(0xFFDCDCE0),
       gridLineStrong: const Color(0xFF8E8E96),
+      clueWall: const Color(0xFF8E8E96),
       cellFilled: const Color(0xFF1A1A1C),
       cellEmpty: const Color(0xFFFFFFFF),
       textPrimary: const Color(0xFF1A1A1C),

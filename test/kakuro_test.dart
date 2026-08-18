@@ -244,6 +244,32 @@ void main() {
       }
     });
 
+    test('the candidate mask does not depend on the cell\'s own value',
+        () async {
+      // Selecting a cell that already holds a digit used to compute the mask
+      // for the run's OTHER blank: it folded the selected cell's own value into
+      // the "used" set and greyed out every digit that could replace it. What
+      // can go in a cell must not depend on what is already sitting in it.
+      for (final tier in module.tiers) {
+        final s = await session(tier.id, 4321);
+        final state = s.boardState as KakuroState;
+        for (var i = 0; i < state.values.length; i++) {
+          if (state.black[i]) continue;
+          final whenEmpty = KakuroModule.candidatesFor(state, i);
+          if (whenEmpty == 0) continue;
+          var d = 1;
+          while (whenEmpty & KakuroSolver.bitOf(d) == 0) {
+            d++;
+          }
+          state.values[i] = d;
+          final whenFilled = KakuroModule.candidatesFor(state, i);
+          state.values[i] = 0;
+          expect(whenFilled, whenEmpty,
+              reason: '${tier.id} cell $i: mask changed once the cell held $d');
+        }
+      }
+    });
+
     test('a hint fills a correct cell', () async {
       final s = await session('easy', 555);
       final state = s.boardState as KakuroState;

@@ -88,6 +88,19 @@ Both cost an afternoon to work out:
   the suite.**
 - **`test/play_chrome_test.dart`** pins which chrome each module gets from `showsTimer`.
 - **`test/jigsaw_test.dart`** pins the exposed setting keys so a removed toggle cannot creep back.
+- **`test/round_trip_test.dart`** drives a *played* board (six hints deep) through
+  serialize→reload→serialize and through the real drift database for every ladder game, guarded
+  against a vacuous pass. It also pins the one-session-per-exclusive-game invariant: `saveSession`
+  resolves conflicts on the primary key, not the `concurrency_key` unique index, so the invariant
+  is held solely by `LevelLauncher.launch` deleting the old row — remove that loop and every
+  autosave on a newly opened level throws `UNIQUE constraint failed`.
+- **`test/free_play_completion_test.dart`** — a finished free-play session's row is deleted, and
+  `disposeSessionResources` releases its files. (The widget half asserts the row only; the board's
+  image loader holds a Windows file handle that makes a delete inside a live widget test flaky —
+  a test-environment artefact, so file cleanup is asserted without a widget.)
+- **`test/game_controller_clock_test.dart`** — the clock freezes on background and a manual pause
+  survives a background/foreground cycle. Uses small real-time delays (it drives a real
+  `Stopwatch`).
 
 ## Test quality
 

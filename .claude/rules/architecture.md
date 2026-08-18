@@ -49,6 +49,28 @@ codebase.** When output is consistently poor here, suspect the loop before the p
   on level select, and How to play in the board's three-dot menu.
 - `showsTimer` — also governs pause. A module that declines the clock has nothing to pause, so
   the pause button and the three-dot overflow both disappear.
+- `disposeSessionResources(session)` — releases off-database resources (files on disk) when a
+  session is thrown away. No-op default; only Jigsaw overrides it, to delete the imported photo
+  and thumbnail. Called from the gallery delete, a progress reset, **and free-play completion**.
+
+## ⛔ A free-play finished session is DELETED — that is the only "done"
+
+`GameController.flush` and `dispose` both refuse to write a completed session, and `_restore`
+hardcodes `isComplete: false`, so for a free-play game (Jigsaw) there is no run record and no
+`isComplete` column — **deletion of the session row is the only representation of "finished".**
+`game_scaffold._finish` does it in the non-ladder branch (dispose resources, then delete the
+row). Without it a solved jigsaw lingered in the gallery as "in progress" and reopened with its
+last piece missing, its photo orphaned on disk. `test/free_play_completion_test.dart` locks this.
+
+## ⛔ The play clock stops on background
+
+`game_scaffold` wires the lifecycle hooks to `GameController.onBackground()` /
+`onForeground()`, not a bare `flush()`. `onBackground` stops the `Stopwatch` and flushes;
+`onForeground` restarts it unless the player had paused by hand (`_paused`). The hooks used to
+only flush, which wrote the elapsed time but left the stopwatch running — a phone call or a
+locked screen kept the clock accruing and a two-minute interruption could cost the third star on
+a level played perfectly. `test/game_controller_clock_test.dart` covers it, including that
+foregrounding never silently undoes a manual pause.
 
 ## Settings are reachable from inside a game
 

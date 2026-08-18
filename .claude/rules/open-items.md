@@ -28,6 +28,22 @@ Closed since v0.2: type family (now `PuzzleSans`), manifest search cost (240 Sud
   stays up. Three immediate re-runs were fine and the exit code was clean rather than the
   `0xC0000005` access-violation signature. Not reproduced.
 
+## Closed in the 2026-08-18 audit follow-up
+
+All five deferred minors were fixed and tested:
+
+- **Kakuro first-tap grid shift** — the totals row is reserved whenever totals are on (renders a
+  blank placeholder line when nothing is selected), so the pad height is constant and the centred
+  grid no longer jumps up on the first tap.
+- **Kakuro clue contrast** — the sums were `surface` (white-on-grey light / near-black-on-grey
+  dark), both ~3.3:1. Now `textPrimary` (readable ink either theme), and a new `clueWall` token
+  darkens the dark-theme wall so the light sums clear AA. **Measured: 5.35:1 light, 7.44:1 dark.**
+- **Sudoku "Highlight duplicates" retired** — an invisible no-op under red-means-wrong. The deeper
+  stain for a wrong-and-duplicated cell is kept, always on. `conflicts()` stays (tests use it).
+- **Sudoku desktop first keypress** — `_onKey` defaults the caret to the first playable cell before
+  a digit/backspace acts, so the first keystroke on a freshly opened board is no longer dropped.
+- **`KakuroSolver.nextPlacement`** deleted (dead, unreferenced, its doc lied).
+
 ## Standing audit questions
 
 Worth re-running whenever the relevant area is touched:

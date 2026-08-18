@@ -48,9 +48,37 @@ nine finished digits sharing one placeholder key crashed the lazy grid outright
   otherwise a player could try all nine digits on a cell and keep a clean sheet, and §5's star
   thresholds would mean nothing. History is deliberately not serialized; reopening a puzzle
   starts it empty.
+- ⛔ **A move remembers EVERY cell it changed, not just the entered one.** Entering a digit with
+  "Auto-remove candidates" on strips that candidate from up to twenty peers, and a hint does the
+  same. `SudokuMove` holds a `{cell: (value, pencil)}` map and `undo()` restores all of them;
+  `remember(cell)` is just `rememberGroup([cell])`. Recording only the entered cell used to let
+  one Undo put the digit back while leaving the peer pencil marks **destroyed for good** — real
+  work silently thrown away. `applyHint` calls `rememberGroup` too, so a spent hint is undoable
+  as its own move rather than the next Undo reverting an unrelated earlier one.
+  `test/sudoku_ui_test.dart` covers both through the real widget.
+- Pencilling a cell that already holds a digit is a no-op (the mark would not render) and is
+  ignored rather than recorded as a phantom move.
+- The `generate()` fallback for an all-unsolvable dig run starts `bestScore` at **-2**, not -1:
+  `-1 > -1` is false, so starting at -1 made the documented fallback dead code that threw `best!`
+  instead. No shipped seed hits it (they are verified at build), so the change is byte-identical
+  under `--verify`.
 - **Erase is in the top bar** next to the pencil, as well as on the pad. The pad has always
   had a ⌫, but it is the tenth key of ten and players do not find it — a player asked for an
   erase button while one was already on screen. Both call `SudokuState.eraseSelected()`.
+
+## 'Highlight duplicates' was retired
+
+Since red-means-wrong, a duplicate in a unit is ALWAYS a wrong (red) cell, so the toggle's only
+visible effect was deepening an already-red stain by ~18/255 — an invisible no-op, and its
+"meaningful" version (marking the correct cells a wrong digit collides with) fights the hard rule
+above. The deeper stain for a wrong-and-duplicated cell is kept, **always on**; `conflicts()`
+stays (tests and the board use it). Do not re-add the setting.
+
+## Keyboard: default the caret before an acting key
+
+`_onKey` selects the first playable cell when nothing is selected, before a digit/erase/pencil key
+acts — `_enter`/`_erase` bail on a null selection, so the first keystroke on a freshly opened
+board used to be dropped (arrows already defaulted through `current`). Desktop only.
 
 ## Difficulty is not clue count
 

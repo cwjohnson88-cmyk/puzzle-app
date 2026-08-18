@@ -56,13 +56,18 @@ class _PlayScreenState extends State<PlayScreen> {
       repository: services.sessions,
     )..addListener(_onTick);
 
-    // §6: the app will be killed mid-puzzle constantly. Flush on every exit
-    // path the platform gives us.
+    // §6: the app will be killed mid-puzzle constantly. Every away path stops
+    // the clock and flushes (so the timer does not keep running in the
+    // background, inflating elapsed and costing stars); every return path
+    // restarts it unless the player had paused by hand.
     _lifecycle = AppLifecycleListener(
-      onInactive: () => _controller?.flush(),
-      onHide: () => _controller?.flush(),
-      onPause: () => _controller?.flush(),
-      onDetach: () => _controller?.flush(),
+      onInactive: () => _controller?.onBackground(),
+      onHide: () => _controller?.onBackground(),
+      onPause: () => _controller?.onBackground(),
+      onDetach: () => _controller?.onBackground(),
+      onResume: () => _controller?.onForeground(),
+      onShow: () => _controller?.onForeground(),
+      onRestart: () => _controller?.onForeground(),
     );
   }
 
@@ -95,6 +100,15 @@ class _PlayScreenState extends State<PlayScreen> {
       );
       _run = outcome.run;
       _stars = outcome.stars;
+    } else {
+      // Free play (Jigsaw): no run record supersedes the session row.
+      // GameController refuses to write a completed session and only the ladder
+      // path above deletes the row, so without this a finished puzzle lingers
+      // in the gallery as "in progress" and reopens with its last piece missing
+      // (restore forces isComplete back to false). Release its files and drop
+      // the row so "finished" is represented the only way free play can.
+      await widget.module.disposeSessionResources(widget.session);
+      await services.sessions.delete(widget.session.sessionId);
     }
     if (!mounted) return;
     // No haptic here: the celebration owns the beat now, and firing one on

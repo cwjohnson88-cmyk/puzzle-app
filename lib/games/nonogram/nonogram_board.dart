@@ -442,21 +442,26 @@ class _RowClue extends StatelessWidget {
           ),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          for (final n in clue)
-            Padding(
-              padding: const EdgeInsets.only(left: 3),
-              child: Text(
-                '$n',
-                style: Type.cellDigit.copyWith(
-                  fontSize: unit * 0.66,
-                  color: done ? tokens.textDisabled : tokens.textPrimary,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final n in clue)
+              Padding(
+                padding: const EdgeInsets.only(left: 3),
+                child: Text(
+                  '$n',
+                  style: Type.cellDigit.copyWith(
+                    fontSize: unit * 0.66,
+                    color: done ? tokens.textDisabled : tokens.textPrimary,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -497,18 +502,26 @@ class _ColumnClue extends StatelessWidget {
           ),
         ),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          for (final n in clue)
-            Text(
-              '$n',
-              style: Type.cellDigit.copyWith(
-                fontSize: unit * 0.66,
-                color: done ? tokens.textDisabled : tokens.textPrimary,
+      // Scaled to fit rather than sized to a ratio. Picking a font size as a
+      // fraction of the slot and hoping it clears the face's line height
+      // overflowed three separate times — at 0.62, at 0.72, and again by 1.1px
+      // on a padded column. A FittedBox cannot be wrong about metrics.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final n in clue)
+              Text(
+                '$n',
+                style: Type.cellDigit.copyWith(
+                  fontSize: unit * 0.66,
+                  color: done ? tokens.textDisabled : tokens.textPrimary,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -69,36 +69,63 @@ class GameController extends ChangeNotifier {
     _debounceTimer = Timer(_debounce, flush);
   }
 
+  /// User-initiated pause. Shows the veil (`isPaused`) and stops the clock.
   void pause() {
     if (_paused) return;
     _paused = true;
+    _stopClock();
+    flush();
+    notifyListeners();
+  }
+
+  /// User-initiated resume from the veil.
+  void resume() {
+    if (session.isComplete) return;
+    _paused = false;
+    _startClock();
+    notifyListeners();
+  }
+
+  /// The app is going to the background. Stop the clock and write now.
+  ///
+  /// The lifecycle hooks used to only flush, which wrote the elapsed time but
+  /// left the [Stopwatch] running — so a phone call or a locked screen kept the
+  /// clock accruing, and the player came back to an inflated time that could
+  /// cost a star on a level they had played perfectly. This does NOT touch
+  /// [_paused]: backgrounding is not the user asking to pause, so no veil is
+  /// shown and a manual pause already in effect is left exactly as it was.
+  void onBackground() {
+    _stopClock();
+    flush();
+  }
+
+  /// The app has come back to the foreground. Resume the clock unless the user
+  /// had paused it by hand, or the puzzle is already finished.
+  void onForeground() {
+    if (_paused || session.isComplete) return;
+    _startClock();
+  }
+
+  void _stopClock() {
     _stopwatch.stop();
     _ticker?.cancel();
     _ticker = null;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
-    flush();
-    notifyListeners();
   }
 
-  void resume() {
+  void _startClock() {
     if (session.isComplete) return;
-    _paused = false;
     _stopwatch.start();
     _ticker ??= Timer.periodic(_tick, (_) {
       session.elapsed = elapsed;
       notifyListeners();
     });
     _heartbeatTimer ??= Timer.periodic(_heartbeat, (_) => flush());
-    notifyListeners();
   }
 
   void complete() {
-    _stopwatch.stop();
-    _ticker?.cancel();
-    _ticker = null;
-    _heartbeatTimer?.cancel();
-    _heartbeatTimer = null;
+    _stopClock();
     session.elapsed = elapsed;
     session.markComplete();
   }

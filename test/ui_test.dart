@@ -187,8 +187,11 @@ void main() {
 
     await tester.tap(find.text('Sudoku'));
     await tester.pumpAndSettle();
-    expect(find.text('Highlight duplicates'), findsOneWidget);
+    // 'Highlight duplicates' was retired (an invisible no-op under
+    // red-means-wrong); the section still lists its real options and a reset.
+    expect(find.text('Highlight duplicates'), findsNothing);
     expect(find.text('Show pencil marks'), findsOneWidget);
+    expect(find.text('Highlight matching digits'), findsOneWidget);
     expect(find.text('Reset Sudoku progress'), findsOneWidget);
   });
 

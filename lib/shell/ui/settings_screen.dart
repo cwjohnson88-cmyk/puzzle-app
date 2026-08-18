@@ -326,6 +326,16 @@ class _GameSection extends StatelessWidget {
     );
     if (ok != true) return;
 
+    // Free-play games keep files on disk (Jigsaw's imported photos), which the
+    // database rows point at but do not contain. Release them before the rows
+    // are gone, or the reset leaves the photos orphaned with nothing to find
+    // them by. A no-op for every ladder game.
+    for (final saved in await services.sessions.listFor(module.id)) {
+      final restored = await services.sessions.restoreById(module, saved.id);
+      final session = restored.session;
+      if (session != null) await module.disposeSessionResources(session);
+    }
+
     await services.db.resetGame(module.id);
     await services.settings.clearGameSettings(module.id, module.settings);
     onChanged();

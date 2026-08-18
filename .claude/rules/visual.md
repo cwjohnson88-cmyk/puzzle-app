@@ -92,6 +92,11 @@ invisible":
   distinction the entire game is played on. 35/255 after.
 - Sudoku's same-digit highlight measured **20 in 255** from the peer wash. It is a real tint of
   the accent now (0.34 light / 0.42 dark).
+- Kakuro clue sums were `surface` — white-on-grey (light) / near-black-on-grey (dark), both
+  ~3.3:1, an AA fail on the numbers that ARE the puzzle. Now drawn in `textPrimary`, with a
+  `clueWall` token darkening the dark-theme wall so the light ink clears AA. Measured 5.35:1
+  light / 7.44:1 dark. (New token → `PuzzleTokens` field + constructor + `copyWith` + `lerp` +
+  both themes, all five sites, or theme animation breaks silently.)
 
 **"The setting does nothing" can mean "the setting is invisible."** Sample the actual pixels.
 

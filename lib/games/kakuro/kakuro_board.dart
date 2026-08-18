@@ -321,7 +321,9 @@ class _KakuroCell extends StatelessWidget {
     if (isBlack) {
       return Container(
         decoration: BoxDecoration(
-          color: tokens.gridLineStrong,
+          // Wall fill. Identical to gridLineStrong in light; darker in dark so
+          // the light clue sums drawn on it clear AA (measured 7.4:1 vs 4.27).
+          color: tokens.clueWall,
           border: Border.all(color: tokens.gridLine, width: 0.5),
         ),
         child: (right > 0 || down > 0)
@@ -329,9 +331,13 @@ class _KakuroCell extends StatelessWidget {
                 painter: _CluePainter(
                   right: right,
                   down: down,
-                  line: tokens.surface,
-                  text: tokens.surface,
-                  fontSize: cell * 0.30,
+                  // The clue sums ARE the puzzle, so they must clear AA on the
+                  // wall. `surface` was white-on-grey in light and near-black
+                  // on grey in dark — both ~3.3:1. `textPrimary` is the readable
+                  // ink in either theme (dark on light, light on dark).
+                  line: tokens.textPrimary,
+                  text: tokens.textPrimary,
+                  fontSize: cell * 0.32,
                 ),
               )
             : null,
@@ -521,11 +527,14 @@ class _DigitPad extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (showTotals && selected != null)
+        // The row is reserved whenever totals are on, even with nothing
+        // selected, so the first tap does not grow the pad and shift the
+        // vertically-centred grid up under the player's finger.
+        if (showTotals)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.sm),
             child: Text(
-              _totals(selected),
+              selected != null ? _totals(selected) : ' ',
               style: TextStyle(fontSize: 12, color: tokens.textSecondary),
             ),
           ),

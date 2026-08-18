@@ -2,6 +2,15 @@
 
 Pull this before touching any board's gesture handling, or any layout.
 
+## ⛔ Portrait only
+
+`main.dart` locks to `portraitUp`/`portraitDown`. Every board is sized off the shorter screen
+edge and stacks its keypad beneath it in a plain, non-scrolling Column — in landscape the
+content is taller than the space it is given and the keypad is pushed off-screen. A stress pass
+(320×640, 375×812 at text scale up to 2.0, both tiers) is clean in portrait; a landscape control
+overflowed **every** board. The app is portrait-tuned throughout, so the lock removes the whole
+class rather than re-solving each board for a width nobody plays a puzzle at.
+
 ## ⛔ Never use a pan recogniser for board input
 
 This bug shipped **twice**, in two different games.

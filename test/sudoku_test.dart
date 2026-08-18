@@ -231,6 +231,19 @@ void main() {
   group('module', () {
     final module = SudokuModule();
 
+    test('the retired highlight-duplicates setting is gone', () {
+      final keys = module.settings.map((s) => s.key).toList();
+      expect(keys, isNot(contains('highlight_duplicates')),
+          reason: 'red-means-wrong made it an invisible no-op; it was retired');
+      expect(keys, containsAll(<String>[
+        'highlight_same_digit',
+        'show_pencil_marks',
+        'auto_remove_candidates',
+      ]));
+      // Every remaining setting has a reader — the standing audit question.
+      expect(keys.length, 3);
+    });
+
     Future<GameSession> session(String tier, int seed) async => module
         .createSession(
           puzzle: await module.generate(tier, seed),
