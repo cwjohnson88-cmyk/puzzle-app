@@ -32,11 +32,15 @@ class CryptogramModule extends LadderModule {
     loadCorpus: () => _read('assets/cryptogram_texts/texts.json'),
   );
 
+  // Off by default: the code letter under each blank is the puzzle; the little
+  // count beside it is an optional solving aid, and having both on by default
+  // read as two competing clue systems. Players who want the frequency hint can
+  // switch it on in the game's settings.
   static const showFrequencies = GameSetting(
     key: 'show_frequencies',
     label: 'Show letter counts',
     type: SettingType.toggle,
-    defaultValue: true,
+    defaultValue: false,
   );
 
   static const flagConflicts = GameSetting(
