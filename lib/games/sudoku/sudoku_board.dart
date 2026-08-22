@@ -365,8 +365,15 @@ class _SudokuBoardState extends State<SudokuBoard> {
             settleToken: _settleToken,
             settleEnabled: _settleCorrect && !reduced,
             reduced: reduced,
-            scale: tileScaleFor(_module.shell
-                .settingValue<String>(_module.id, SudokuModule.tileSize)),
+            // Two clearly-different digit sizes. These are multipliers on the
+            // §4.34 base of 0.6-of-cell: Normal is a touch smaller (0.52) and
+            // Large a good step bigger (0.70), both sized so the line box stays
+            // inside the cell so the figure never clips and reads as centred.
+            scale: _module.shell.settingValue<String>(
+                        _module.id, SudokuModule.tileSize) ==
+                    'Large'
+                ? 1.17
+                : 0.87,
             onTap: _select,
           );
           final pad = _NumberPad(
@@ -829,26 +836,20 @@ class _CellState extends State<_Cell> {
 
     Widget? content;
     if (value != 0) {
-      // §4.34: the primary glyph occupies ~60% of its cell height. A figure is
-      // about 0.72 em tall in a grotesque, so the point size is the glyph height
-      // divided by that. The "Tile size" setting lifts that fraction; the digit
-      // sits in a FittedBox so a larger figure stays CENTRED in its cell and can
-      // never clip — a raw Text grows its line box downward and hangs low.
-      content = FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          '$value',
-          textAlign: TextAlign.center,
-          textHeightBehavior: const TextHeightBehavior(
-            applyHeightToFirstAscent: false,
-            applyHeightToLastDescent: false,
-          ),
-          style: Type.cellDigit.copyWith(
-            fontSize: widget.side * Type.glyphOfCell * widget.scale / _figureOfEm,
-            height: 1,
-            fontWeight: weight,
-            color: textColor,
-          ),
+      // §4.34: the primary glyph occupies ~0.6 of its cell height by default. A
+      // figure is ~0.72 em tall in a grotesque, so the point size is the glyph
+      // height divided by that. widget.scale sets the fraction per the "Tile
+      // size" choice (0.52 or 0.70 of the cell). Both keep the line box (= the
+      // point size) below the cell height, so the digit centres via the cell's
+      // own centre alignment and never clips.
+      content = Text(
+        '$value',
+        textAlign: TextAlign.center,
+        style: Type.cellDigit.copyWith(
+          fontSize: widget.side * Type.glyphOfCell * widget.scale / _figureOfEm,
+          height: 1,
+          fontWeight: weight,
+          color: textColor,
         ),
       );
       if (widget.settleToken != 0 && widget.settleEnabled) {
