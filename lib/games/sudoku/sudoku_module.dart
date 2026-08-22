@@ -224,9 +224,20 @@ class SudokuModule extends LadderModule {
         'The small number on each key is how many of that digit are still missing. When all nine are placed, the key disappears.',
       ];
 
+  /// Sudoku offers only two sizes — Normal and one step larger. The shared
+  /// three-step control's largest step pushed the digit past the cell; here the
+  /// board sizes the digit so it stays centred and never clips at either size.
+  static const tileSize = GameSetting(
+    key: 'tile_size',
+    label: 'Tile size',
+    type: SettingType.choice,
+    defaultValue: 'Normal',
+    choices: ['Normal', 'Large'],
+  );
+
   @override
   List<GameSetting> get settings => const [
-        tileSizeSetting,
+        tileSize,
         highlightSameDigit,
         showPencilMarks,
         autoRemoveCandidates,

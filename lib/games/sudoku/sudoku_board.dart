@@ -366,7 +366,7 @@ class _SudokuBoardState extends State<SudokuBoard> {
             settleEnabled: _settleCorrect && !reduced,
             reduced: reduced,
             scale: tileScaleFor(_module.shell
-                .settingValue<String>(_module.id, tileSizeSetting)),
+                .settingValue<String>(_module.id, SudokuModule.tileSize)),
             onTap: _select,
           );
           final pad = _NumberPad(
@@ -829,22 +829,26 @@ class _CellState extends State<_Cell> {
 
     Widget? content;
     if (value != 0) {
-      content = Text(
-        '$value',
-        textAlign: TextAlign.center,
-        style: Type.cellDigit.copyWith(
-          // §4.34: the primary glyph occupies ~60% of its cell height. A
-          // figure is about 0.72 em tall in a grotesque, so the point size is
-          // the glyph height divided by that — measured, not guessed, and it
-          // scales with the board instead of being pinned at 24. The "Tile size"
-          // setting lifts that fraction, capped at 0.82 of the cell so a bigger
-          // digit still never touches the cell edges.
-          fontSize: widget.side *
-              (Type.glyphOfCell * widget.scale).clamp(0.0, 0.82) /
-              _figureOfEm,
-          height: 1,
-          fontWeight: weight,
-          color: textColor,
+      // §4.34: the primary glyph occupies ~60% of its cell height. A figure is
+      // about 0.72 em tall in a grotesque, so the point size is the glyph height
+      // divided by that. The "Tile size" setting lifts that fraction; the digit
+      // sits in a FittedBox so a larger figure stays CENTRED in its cell and can
+      // never clip — a raw Text grows its line box downward and hangs low.
+      content = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          '$value',
+          textAlign: TextAlign.center,
+          textHeightBehavior: const TextHeightBehavior(
+            applyHeightToFirstAscent: false,
+            applyHeightToLastDescent: false,
+          ),
+          style: Type.cellDigit.copyWith(
+            fontSize: widget.side * Type.glyphOfCell * widget.scale / _figureOfEm,
+            height: 1,
+            fontWeight: weight,
+            color: textColor,
+          ),
         ),
       );
       if (widget.settleToken != 0 && widget.settleEnabled) {

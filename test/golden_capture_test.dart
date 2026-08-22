@@ -703,6 +703,15 @@ void main() {
       await shoot(tester, 'tilesize_minesweeper_$mode');
     });
 
+    // Sudoku offers only Normal + Large, and the larger digit must stay centred
+    // in its box and never clip (the given clues exercise the same digit path).
+    testWidgets('tile size, sudoku large — $mode', (tester) async {
+      await services.settings.setGameSetting('sudoku', tileSizeSetting, 'Large');
+      await pumpPhone(tester, dark: dark);
+      await openSudokuLevelOne(tester);
+      await shoot(tester, 'tilesize_sudoku_$mode');
+    });
+
     // §6 asks for the mid-star-pop frame as well as the settled one, and it is
     // the only capture that shows the stagger is real rather than three stars
     // arriving at once: at 900 ms star 1 is two thirds through its pop, star 2
