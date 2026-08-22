@@ -1,3 +1,4 @@
+import '../../games/connectfour/connectfour_module.dart';
 import '../../games/cryptogram/cryptogram_module.dart';
 import '../../games/jigsaw/jigsaw_module.dart';
 import '../../games/kakuro/kakuro_module.dart';
@@ -19,6 +20,7 @@ final List<GameModule> installedModules = <GameModule>[
   CryptogramModule(),
   JigsawModule(),
   WordSearchModule(),
+  ConnectFourModule(),
 ];
 
 GameModule? moduleById(String id) {

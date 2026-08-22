@@ -570,6 +570,8 @@ class _GameMarkPainter extends CustomPainter {
         _jigsaw(canvas, u, line);
       case 'wordsearch':
         _wordSearch(canvas, u, line, solid);
+      case 'connectfour':
+        _connectFour(canvas, u, line, solid);
       default:
         _fallback(canvas, u, line);
     }
@@ -715,6 +717,29 @@ class _GameMarkPainter extends CustomPainter {
       line,
     );
     c.restore();
+  }
+
+  /// The frame with four coins across the bottom row and empty slots above —
+  /// the winning line, in the game's own furniture.
+  void _connectFour(Canvas c, double u, Paint line, Paint solid) {
+    c.drawRRect(
+      RRect.fromRectAndRadius(_r(u, 2, 2, 20, 20), Radius.circular(3 * u)),
+      line,
+    );
+    const cols = 4, rows = 3;
+    const area = 16.0, origin = 4.0;
+    const step = area / cols; // 4
+    final radius = step * 0.34 * u;
+    for (var j = 0; j < rows; j++) {
+      for (var i = 0; i < cols; i++) {
+        final center = Offset(
+          (origin + step * (i + 0.5)) * u,
+          (origin + step * (j + 0.5)) * u,
+        );
+        // The bottom row is filled — four in a row — the rest are open slots.
+        c.drawCircle(center, radius, j == rows - 1 ? solid : line);
+      }
+    }
   }
 
   /// Reached only by a module with no declared identity — the two retired

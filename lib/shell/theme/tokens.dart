@@ -363,6 +363,20 @@ abstract final class GameIdentities {
     sunburstRay: Color(0xFF2E70D8), // 1.19
   );
 
+  /// Connect Four's board is classic blue, but blue is already Jigsaw's — and
+  /// §2.2 asks that the tile be nameable by colour with the label covered — so
+  /// its identity is Rose. The in-game board colour is the player's to choose
+  /// anyway; this is only the home tile and app-bar brand.
+  static const connectfour = GameIdentity(
+    id: 'connectfour',
+    label: 'Rose',
+    inkLight: Color(0xFF9E2A61), // 5.6 on #FFFFFF
+    inkDark: Color(0xFFE98BB8), // 7.7 on #121212
+    field: Color(0xFFB03A6E),
+    onField: Color(0xFFFFFFFF), // 5.69
+    sunburstRay: Color(0xFFBE4A7E), // 1.21
+  );
+
   /// Home-screen order, matching `installedModules`.
   static const all = <GameIdentity>[
     sudoku,
@@ -372,6 +386,7 @@ abstract final class GameIdentities {
     cryptogram,
     jigsaw,
     wordsearch,
+    connectfour,
   ];
 
   /// Used when a module id has no identity - the two retired fixtures

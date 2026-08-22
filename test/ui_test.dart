@@ -73,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('home lists all seven games and no leftover stubs',
+  testWidgets('home lists all eight games and no leftover stubs',
       (tester) async {
     await pumpApp(tester);
     for (final name in [
@@ -84,10 +84,11 @@ void main() {
       'Cryptogram',
       'Word Search',
       'Jigsaw',
+      'Connect Four',
     ]) {
       expect(find.text(name), findsOneWidget, reason: name);
     }
-    expect(installedModules.length, 7);
+    expect(installedModules.length, 8);
     expect(find.text('Tap Count'), findsNothing);
     expect(find.text('Note Jar'), findsNothing);
   });

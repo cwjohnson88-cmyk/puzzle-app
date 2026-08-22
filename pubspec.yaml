@@ -1,5 +1,5 @@
 name: puzzle_app
-description: "A free, fully offline seven-game puzzle suite — Sudoku, Word Search, Nonogram, Kakuro, Minesweeper, Cryptogram and Jigsaw. No ads, no tracking, no sign-in."
+description: "A free, fully offline eight-game puzzle suite — Sudoku, Word Search, Nonogram, Kakuro, Minesweeper, Cryptogram, Jigsaw and Connect Four. No ads, no tracking, no sign-in."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

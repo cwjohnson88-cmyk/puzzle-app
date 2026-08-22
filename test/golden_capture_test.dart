@@ -4,6 +4,9 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_app/games/connectfour/connectfour_board.dart';
+import 'package:puzzle_app/games/connectfour/connectfour_match.dart';
+import 'package:puzzle_app/games/connectfour/connectfour_module.dart';
 import 'package:puzzle_app/games/minesweeper/minesweeper_board.dart';
 import 'package:puzzle_app/games/minesweeper/minesweeper_generator.dart';
 import 'package:puzzle_app/games/minesweeper/minesweeper_solver.dart';
@@ -29,6 +32,7 @@ import 'package:puzzle_app/shell/session/level_launcher.dart';
 import 'package:puzzle_app/shell/session/session_repository.dart';
 import 'package:puzzle_app/shell/theme/dark.dart';
 import 'package:puzzle_app/shell/theme/light.dart';
+import 'package:puzzle_app/shell/theme/tokens.dart';
 import 'package:puzzle_app/shell/ui/game_scaffold.dart';
 
 /// Screenshot harness for the visual refinement pass.
@@ -492,6 +496,101 @@ void main() {
       board.session.markChanged();
       await tester.pumpAndSettle();
       await shoot(tester, 'wordsearch_midplay_$mode');
+    });
+
+    testWidgets('connect four lobby — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Connect Four');
+      expect(find.text('Two players'), findsOneWidget,
+          reason: 'the lobby is the thing being captured');
+      await shoot(tester, 'connectfour_lobby_$mode');
+    });
+
+    // The whole match screen: rose app bar, score line, board, and the turn
+    // pill. Pass-and-play, played a few moves in, so the chrome shows real
+    // state rather than an opening position.
+    testWidgets('connect four match — $mode', (tester) async {
+      await services.settings.set(
+          SettingsStore.kThemeMode, dark ? 'dark' : 'light');
+      tester.view.physicalSize = const Size(750, 1624);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+
+      final module = installedModules.whereType<ConnectFourModule>().first;
+      await tester.pumpWidget(ServicesScope(
+        services: services,
+        child: MaterialApp(
+          theme: dark
+              ? darkTheme(darkTokens(const Color(0xFF2F55C4)).accent)
+              : lightTheme(darkTokens(const Color(0xFF2F55C4)).accent),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: ConnectFourMatch(module: module, mode: C4Mode.pass),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Drop a handful of coins through the real tap path.
+      final rect = tester.getRect(find.byType(ConnectFourBoard));
+      final cellW = rect.width / kC4Cols;
+      for (final col in [3, 3, 2, 4]) {
+        await tester.tapAt(
+            Offset(rect.left + (col + 0.5) * cellW, rect.center.dy));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ConnectFourMatch),
+          matchesGoldenFile('goldens/connectfour_match_$mode.png'));
+    });
+
+    // The board itself, driven straight rather than through a live match: a
+    // played position that ends on a diagonal win, so the capture shows both
+    // coin colours, the empty windows and the winning-line glow at once.
+    testWidgets('connect four board — $mode', (tester) async {
+      tester.view.physicalSize = const Size(750, 900);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+
+      final state = ConnectFourState.fresh();
+      for (final c in [0, 1, 1, 2, 3, 2, 2, 3, 4, 3, 3]) {
+        state.drop(c);
+      }
+
+      final theme = dark
+          ? darkTheme(darkTokens(const Color(0xFF2F55C4)).accent)
+          : lightTheme(darkTokens(const Color(0xFF2F55C4)).accent);
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Builder(builder: (context) {
+          final t = PuzzleTokens.of(context);
+          return Scaffold(
+            backgroundColor: t.surface,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: AspectRatio(
+                  aspectRatio: kC4Cols / kC4Rows,
+                  child: ConnectFourBoard(
+                    state: state,
+                    boardColor:
+                        ConnectFourModule.boardColourByName('Classic').color,
+                    coinOne: ConnectFourModule.coinColourByName('Red').color,
+                    coinTwo: ConnectFourModule.coinColourByName('Gold').color,
+                    interactive: false,
+                    winPulse: 1,
+                    onColumnTap: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(ConnectFourBoard),
+          matchesGoldenFile('goldens/connectfour_board_$mode.png'));
     });
 
     // §6 asks for the mid-star-pop frame as well as the settled one, and it is
