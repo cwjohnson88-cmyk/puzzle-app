@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
@@ -22,6 +23,10 @@ class ConnectFourMatch extends StatefulWidget {
 
   /// 1..[ConnectFourModule.levelCount], only meaningful in [C4Mode.ai].
   final int aiLevel;
+
+  /// Tests set this true to run the search inline instead of spawning a real
+  /// isolate, which never completes inside a widget test's fake-async zone.
+  static bool debugSyncThink = false;
 
   const ConnectFourMatch({
     super.key,
@@ -166,19 +171,35 @@ class _ConnectFourMatchState extends State<ConnectFourMatch>
     _maybeStartComputer();
   }
 
-  void _maybeStartComputer() {
+  Future<int> _think(Map<String, dynamic> args) =>
+      ConnectFourMatch.debugSyncThink
+          ? Future<int>.value(connectFourBestColumn(args))
+          : compute(connectFourBestColumn, args);
+
+  Future<void> _maybeStartComputer() async {
     if (!mounted) return;
     if (widget.mode != C4Mode.ai) return;
     if (!_state.isPlaying || _state.current != _computer) return;
     setState(() => _thinking = true);
     final tuning = ConnectFourModule.tuningFor(widget.aiLevel);
-    final ai = ConnectFourAI(depth: tuning.depth, blunderChance: tuning.blunder);
-    Future.delayed(_thinkPause, () {
-      if (!mounted || !_state.isPlaying || _state.current != _computer) return;
-      final col = ai.chooseColumn(_state);
-      setState(() => _thinking = false);
-      _beginDrop(col);
-    });
+    final args = <String, dynamic>{
+      'cells': List<int>.of(_state.cells),
+      'current': _state.current,
+      'moves': _state.moveCount,
+      'depth': tuning.depth,
+      'blunder': tuning.blunder,
+      // A fresh seed per move, so games vary; DateTime is fine in app code.
+      'seed': DateTime.now().microsecondsSinceEpoch & 0x7fffffff,
+    };
+    // The heavy levels run in a background isolate so the board never freezes.
+    final started = DateTime.now();
+    final col = await _think(args);
+    // Hold a minimum beat so the move never feels instant, even at low levels.
+    final rest = _thinkPause - DateTime.now().difference(started);
+    if (rest > Duration.zero) await Future<void>.delayed(rest);
+    if (!mounted || !_state.isPlaying || _state.current != _computer) return;
+    setState(() => _thinking = false);
+    _beginDrop(col);
   }
 
   void _onGameOver() {
@@ -465,12 +486,11 @@ class _ConnectFourMatchState extends State<ConnectFourMatch>
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
+          // A darker rim so a pale coin (Gold, Silver) reads on the light score
+          // strip.
           border: Border.all(
-            color: HSLColor.fromColor(color)
-                .withLightness(
-                    (HSLColor.fromColor(color).lightness - 0.2).clamp(0.0, 1.0))
-                .toColor(),
-            width: size * 0.08,
+            color: Color.alphaBlend(const Color(0x59000000), color),
+            width: size * 0.09,
           ),
         ),
       );

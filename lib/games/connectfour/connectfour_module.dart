@@ -109,14 +109,19 @@ class ConnectFourModule extends FreePlayModule {
   /// look shallow, which is what makes them winnable; the top rungs play the
   /// solved game very nearly perfectly.
   static ({int depth, double blunder}) tuningFor(int level) => switch (level) {
-        1 => (depth: 1, blunder: 0.7),
-        2 => (depth: 2, blunder: 0.5),
-        3 => (depth: 2, blunder: 0.3),
-        4 => (depth: 3, blunder: 0.18),
-        5 => (depth: 4, blunder: 0.1),
-        6 => (depth: 5, blunder: 0.04),
-        7 => (depth: 6, blunder: 0.0),
-        _ => (depth: 7, blunder: 0.0),
+        // Even the first rung now looks three moves ahead (and always takes a
+        // win and blocks a loss); it just throws a move away a little under half
+        // the time, which is what keeps it beatable. The top rungs search deep
+        // enough to punish any mistake — Connect Four is a solved game, so a
+        // 12-ply search plays very close to perfectly.
+        1 => (depth: 3, blunder: 0.40),
+        2 => (depth: 4, blunder: 0.28),
+        3 => (depth: 5, blunder: 0.18),
+        4 => (depth: 6, blunder: 0.10),
+        5 => (depth: 7, blunder: 0.05),
+        6 => (depth: 8, blunder: 0.0),
+        7 => (depth: 9, blunder: 0.0),
+        _ => (depth: 10, blunder: 0.0),
       };
 
   // Six letters or fewer, so the longest never truncates in a 4-across tile.

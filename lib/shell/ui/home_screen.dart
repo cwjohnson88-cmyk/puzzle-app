@@ -572,6 +572,8 @@ class _GameMarkPainter extends CustomPainter {
         _wordSearch(canvas, u, line, solid);
       case 'connectfour':
         _connectFour(canvas, u, line, solid);
+      case 'othello':
+        _othello(canvas, u, line, solid);
       default:
         _fallback(canvas, u, line);
     }
@@ -738,6 +740,28 @@ class _GameMarkPainter extends CustomPainter {
         );
         // The bottom row is filled — four in a row — the rest are open slots.
         c.drawCircle(center, radius, j == rows - 1 ? solid : line);
+      }
+    }
+  }
+
+  /// A grid of discs, checkered between filled and outlined — Othello's two
+  /// colours read as solid versus ring in a single-colour mark.
+  void _othello(Canvas c, double u, Paint line, Paint solid) {
+    c.drawRRect(
+      RRect.fromRectAndRadius(_r(u, 2, 2, 20, 20), Radius.circular(3 * u)),
+      line,
+    );
+    const cols = 4, rows = 4;
+    const area = 16.0, origin = 4.0;
+    const step = area / cols; // 4
+    final radius = step * 0.32 * u;
+    for (var j = 0; j < rows; j++) {
+      for (var i = 0; i < cols; i++) {
+        final center = Offset(
+          (origin + step * (i + 0.5)) * u,
+          (origin + step * (j + 0.5)) * u,
+        );
+        c.drawCircle(center, radius, (i + j).isEven ? solid : line);
       }
     }
   }

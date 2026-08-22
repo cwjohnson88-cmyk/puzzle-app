@@ -122,7 +122,13 @@ class _ConnectFourLobbyState extends State<ConnectFourLobby> {
   Widget _dot(Color c) => Container(
         width: 22,
         height: 22,
-        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+        decoration: BoxDecoration(
+          color: c,
+          shape: BoxShape.circle,
+          // Rim so a pale coin (Gold, Silver) reads on the light row.
+          border: Border.all(
+              color: Color.alphaBlend(const Color(0x59000000), c), width: 1.5),
+        ),
       );
 
   Future<void> _openColours() async {
@@ -239,6 +245,10 @@ class _LevelTile extends StatelessWidget {
     // Locked tiles use the secondary ink, not the disabled ink — the number and
     // name must still clear AA on the dark surface.
     final ink = unlocked ? identity.onField : tokens.textSecondary;
+    // The small tier name is the dimmest thing on a locked tile; lift it a step.
+    final nameInk = unlocked
+        ? ink
+        : Color.lerp(tokens.textSecondary, tokens.textPrimary, 0.45)!;
 
     return Material(
       color: bg,
@@ -265,7 +275,7 @@ class _LevelTile extends StatelessWidget {
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Type.statLabel.copyWith(color: ink),
+                    style: Type.statLabel.copyWith(color: nameInk),
                   ),
                 ],
               ),

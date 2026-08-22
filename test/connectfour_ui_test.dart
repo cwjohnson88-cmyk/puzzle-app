@@ -25,6 +25,10 @@ void main() {
     await settings.load();
     services = AppServices.bootstrap(db, settings);
     module = installedModules.whereType<ConnectFourModule>().first;
+    // Run the AI inline; a real compute() isolate never completes under the
+    // fake-async test zone.
+    ConnectFourMatch.debugSyncThink = true;
+    addTearDown(() => ConnectFourMatch.debugSyncThink = false);
     addTearDown(db.close);
   });
 

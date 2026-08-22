@@ -1,6 +1,6 @@
 # Puzzles
 
-An eight-game offline puzzle suite built in Flutter. One shared shell, eight
+A nine-game offline puzzle suite built in Flutter. One shared shell, nine
 independent games, and a strict product promise:
 
 > **No ads. Completely free. Fully offline — zero network calls, no network
@@ -22,6 +22,7 @@ permission, which is verified against the shipping APK.
 | **Cryptogram** | 3 tiers × 60 | original texts only; cipher is a round-tripping derangement |
 | **Jigsaw** | free play | import a photo, choose a piece count; interlocking cut |
 | **Connect Four** | free play | two players or a computer ladder; four in a row wins |
+| **Othello** | free play | two players or a computer ladder; outflank to flip, most discs wins |
 
 The seven ladder games ship **1,020 verified levels in total.** They are not
 generated on the device —

@@ -4,6 +4,7 @@ import '../../games/jigsaw/jigsaw_module.dart';
 import '../../games/kakuro/kakuro_module.dart';
 import '../../games/minesweeper/minesweeper_module.dart';
 import '../../games/nonogram/nonogram_module.dart';
+import '../../games/othello/othello_module.dart';
 import '../../games/sudoku/sudoku_module.dart';
 import '../../games/wordsearch/wordsearch_module.dart';
 import 'game_module.dart';
@@ -21,6 +22,7 @@ final List<GameModule> installedModules = <GameModule>[
   JigsawModule(),
   WordSearchModule(),
   ConnectFourModule(),
+  OthelloModule(),
 ];
 
 GameModule? moduleById(String id) {

@@ -262,6 +262,10 @@ class ConnectFourAI {
   static const List<int> _columnOrder = [3, 2, 4, 1, 5, 0, 6];
 
   /// Chooses a column for [state.current] to play. Always legal.
+  ///
+  /// The search uses make/unmake on a single working board rather than cloning
+  /// the state at every node — cloning a 42-cell list millions of times made
+  /// the deep levels take seconds; this makes depth 12 affordable.
   int chooseColumn(ConnectFourState state) {
     final me = state.current;
     final opp = c4Other(me);
@@ -272,7 +276,7 @@ class ConnectFourAI {
     // A win in hand is never passed up, at any difficulty — missing one reads
     // as broken rather than easy.
     for (final c in legal) {
-      if (_wins(state, c, me)) return c;
+      if (_wins(state.cells, c, me)) return c;
     }
 
     // The blunder: play a random legal move and see none of what follows. This
@@ -284,21 +288,33 @@ class ConnectFourAI {
     // Stop an immediate loss. The search below also finds this, but the shallow
     // levels do not look far enough, so it is made explicit.
     for (final c in legal) {
-      if (_wins(state, c, opp)) return c;
+      if (_wins(state.cells, c, opp)) return c;
     }
 
+    final cells = List<int>.of(state.cells);
+    final filled = state.moveCount;
     var bestScore = -_inf;
     final best = <int>[];
     for (final c in _columnOrder) {
-      if (!state.canDrop(c)) continue;
-      final child = state.clone()..drop(c);
-      final score = _search(child, depth - 1, -_inf, _inf, me);
-      if (score > bestScore + 1e-6) {
-        bestScore = score;
+      final row = _landingRow(cells, c);
+      if (row < 0) continue;
+      final idx = ConnectFourState.indexOf(row, c);
+      cells[idx] = me;
+      double v;
+      if (ConnectFourState.winningLineThrough(cells, row, c, me) != null) {
+        v = _win + depth;
+      } else if (filled + 1 >= kC4Cells) {
+        v = 0;
+      } else {
+        v = _value(cells, opp, depth - 1, -_inf, _inf, me, filled + 1);
+      }
+      cells[idx] = c4Empty;
+      if (v > bestScore + 1e-6) {
+        bestScore = v;
         best
           ..clear()
           ..add(c);
-      } else if ((score - bestScore).abs() <= 1e-6) {
+      } else if ((v - bestScore).abs() <= 1e-6) {
         best.add(c);
       }
     }
@@ -307,38 +323,56 @@ class ConnectFourAI {
     return best[_rng.nextInt(best.length)];
   }
 
-  /// Would [player] dropping into [col] win outright? Turn-independent, so it
-  /// answers the block question ("could my opponent win here next?") too.
-  bool _wins(ConnectFourState state, int col, int player) {
-    final row = state.landingRow(col);
-    if (row == null) return false;
-    final cells = List<int>.of(state.cells);
-    cells[ConnectFourState.indexOf(row, col)] = player;
-    return ConnectFourState.winningLineThrough(cells, row, col, player) != null;
+  static int _landingRow(List<int> cells, int col) {
+    for (var r = kC4Rows - 1; r >= 0; r--) {
+      if (cells[ConnectFourState.indexOf(r, col)] == c4Empty) return r;
+    }
+    return -1;
   }
 
-  /// Minimax value of [s] from [me]'s point of view, with alpha-beta pruning.
-  /// A win is scored higher the sooner it arrives (and a loss the later), so
-  /// the opponent finishes won games instead of dawdling.
-  double _search(ConnectFourState s, int depth, double alpha, double beta, int me) {
-    switch (s.result) {
-      case C4Result.draw:
-        return 0;
-      case C4Result.player1:
-        return me == 1 ? _win + depth : -(_win + depth);
-      case C4Result.player2:
-        return me == 2 ? _win + depth : -(_win + depth);
-      case C4Result.playing:
-        break;
-    }
-    if (depth == 0) return _heuristic(s.cells, me);
+  /// Would [player] dropping into [col] win outright? Mutates [cells] to test
+  /// and restores it, so it may be passed the live board.
+  bool _wins(List<int> cells, int col, int player) {
+    final row = _landingRow(cells, col);
+    if (row < 0) return false;
+    final idx = ConnectFourState.indexOf(row, col);
+    cells[idx] = player;
+    final win = ConnectFourState.winningLineThrough(cells, row, col, player) != null;
+    cells[idx] = c4Empty;
+    return win;
+  }
 
-    final maximizing = s.current == me;
+  /// Minimax value with alpha-beta, from [me]'s point of view, over the working
+  /// board [cells] with [toMove] to play and [filled] discs down. A win is
+  /// scored higher the sooner it lands, so the opponent finishes won games.
+  double _value(
+    List<int> cells,
+    int toMove,
+    int depth,
+    double alpha,
+    double beta,
+    int me,
+    int filled,
+  ) {
+    if (depth == 0) return _heuristic(cells, me);
+    final maximizing = toMove == me;
     var best = maximizing ? -_inf : _inf;
+    var any = false;
     for (final c in _columnOrder) {
-      if (!s.canDrop(c)) continue;
-      final child = s.clone()..drop(c);
-      final v = _search(child, depth - 1, alpha, beta, me);
+      final row = _landingRow(cells, c);
+      if (row < 0) continue;
+      any = true;
+      final idx = ConnectFourState.indexOf(row, c);
+      cells[idx] = toMove;
+      double v;
+      if (ConnectFourState.winningLineThrough(cells, row, c, toMove) != null) {
+        v = maximizing ? _win + depth : -(_win + depth);
+      } else if (filled + 1 >= kC4Cells) {
+        v = 0;
+      } else {
+        v = _value(cells, c4Other(toMove), depth - 1, alpha, beta, me, filled + 1);
+      }
+      cells[idx] = c4Empty;
       if (maximizing) {
         if (v > best) best = v;
         if (best > alpha) alpha = best;
@@ -348,7 +382,7 @@ class ConnectFourAI {
       }
       if (beta <= alpha) break;
     }
-    return best;
+    return any ? best : 0;
   }
 
   /// Positional score from [me]'s perspective. Open threes and twos are worth
@@ -396,4 +430,26 @@ class ConnectFourAI {
     }
     return score;
   }
+}
+
+/// The AI move, computed from a plain map so it can run in a background isolate
+/// via `compute` — the deep levels take long enough that running them on the UI
+/// thread would freeze the board and stall the "thinking" spinner. Pure data in,
+/// a column out.
+int connectFourBestColumn(Map<String, dynamic> args) {
+  final state = ConnectFourState.fromJson({
+    'cells': (args['cells'] as List).cast<int>(),
+    'current': args['current'],
+    'moves': args['moves'],
+    'result': C4Result.playing.index,
+    'line': const <int>[],
+    'lastCol': -1,
+    'lastRow': -1,
+  });
+  final ai = ConnectFourAI(
+    depth: args['depth'] as int,
+    blunderChance: (args['blunder'] as num).toDouble(),
+    rng: Random(args['seed'] as int),
+  );
+  return ai.chooseColumn(state);
 }

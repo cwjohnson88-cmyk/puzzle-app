@@ -174,9 +174,13 @@ class _Swatch extends StatelessWidget {
           decoration: BoxDecoration(
             color: data.color,
             shape: BoxShape.circle,
+            // A darker rim on the unselected swatches too, so a pale colour
+            // (Gold, Silver) does not vanish on the light sheet.
             border: Border.all(
-              color: data.selected ? ringColor : Colors.transparent,
-              width: 3,
+              color: data.selected
+                  ? ringColor
+                  : Color.alphaBlend(const Color(0x59000000), data.color),
+              width: data.selected ? 3 : 1.5,
             ),
           ),
           child: data.selected

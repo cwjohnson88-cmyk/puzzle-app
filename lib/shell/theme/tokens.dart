@@ -377,6 +377,19 @@ abstract final class GameIdentities {
     sunburstRay: Color(0xFFBE4A7E), // 1.21
   );
 
+  /// Othello's felt is green, but Kakuro already owns green (and Word Search
+  /// owns light cyan), so its identity is a deep Teal — distinct from both with
+  /// the label covered (§2.2). The felt colour is the player's to change anyway.
+  static const othello = GameIdentity(
+    id: 'othello',
+    label: 'Teal',
+    inkLight: Color(0xFF0A6666), // ~5.9 on #FFFFFF
+    inkDark: Color(0xFF5CC7C7), // ~8.9 on #121212
+    field: Color(0xFF0B7070),
+    onField: Color(0xFFFFFFFF), // 5.87
+    sunburstRay: Color(0xFF0D8080), // 1.23
+  );
+
   /// Home-screen order, matching `installedModules`.
   static const all = <GameIdentity>[
     sudoku,
@@ -387,6 +400,7 @@ abstract final class GameIdentities {
     jigsaw,
     wordsearch,
     connectfour,
+    othello,
   ];
 
   /// Used when a module id has no identity - the two retired fixtures

@@ -164,6 +164,38 @@ void main() {
       expect(s.legalColumns, contains(ai.chooseColumn(s)));
     });
 
+    test('the top level searches deep but stays responsive', () {
+      // The opening is where the branching is widest and the search slowest;
+      // if the top level is fast enough here it is fast enough everywhere. The
+      // AI also runs behind a ~450ms "thinking" pause in the UI.
+      final ai = ConnectFourAI(depth: 10, rng: Random(4));
+      final s = ConnectFourState.fresh();
+      final sw = Stopwatch()..start();
+      final col = ai.chooseColumn(s);
+      sw.stop();
+      expect(s.legalColumns, contains(col));
+      expect(sw.elapsedMilliseconds, lessThan(1500),
+          reason: 'depth-10 opening too slow: ${sw.elapsedMilliseconds}ms');
+    });
+
+    test('a deeper level dominates a shallow one', () {
+      // The computer plays second in a real game (the human starts), so this
+      // pits a strong second player against a weak first player: it must not be
+      // a pushover even from behind the first-move advantage.
+      var strongScore = 0;
+      for (var g = 0; g < 6; g++) {
+        final weak = ConnectFourAI(depth: 1, blunderChance: 0.4, rng: Random(g));
+        final strong = ConnectFourAI(depth: 8, rng: Random(100 + g));
+        final s = ConnectFourState.fresh(); // player 1 (weak) starts
+        while (s.isPlaying) {
+          s.drop(s.current == 1 ? weak.chooseColumn(s) : strong.chooseColumn(s));
+        }
+        if (s.winner == 2) strongScore++;
+      }
+      expect(strongScore, greaterThanOrEqualTo(5),
+          reason: 'a depth-8 second player should beat a weak first player');
+    });
+
     test('a strong level never loses to random play', () {
       var aiWins = 0, losses = 0, draws = 0;
       for (var game = 0; game < 10; game++) {

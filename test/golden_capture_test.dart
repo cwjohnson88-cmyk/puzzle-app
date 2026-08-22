@@ -4,9 +4,14 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:math' show Random;
+
 import 'package:puzzle_app/games/connectfour/connectfour_board.dart';
 import 'package:puzzle_app/games/connectfour/connectfour_match.dart';
 import 'package:puzzle_app/games/connectfour/connectfour_module.dart';
+import 'package:puzzle_app/games/othello/othello_board.dart';
+import 'package:puzzle_app/games/othello/othello_match.dart';
+import 'package:puzzle_app/games/othello/othello_module.dart';
 import 'package:puzzle_app/games/minesweeper/minesweeper_board.dart';
 import 'package:puzzle_app/games/minesweeper/minesweeper_generator.dart';
 import 'package:puzzle_app/games/minesweeper/minesweeper_solver.dart';
@@ -591,6 +596,90 @@ void main() {
       await tester.pumpAndSettle();
       await expectLater(find.byType(ConnectFourBoard),
           matchesGoldenFile('goldens/connectfour_board_$mode.png'));
+    });
+
+    testWidgets('othello lobby — $mode', (tester) async {
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Othello');
+      expect(find.text('Two players'), findsOneWidget,
+          reason: 'the lobby is the thing being captured');
+      await shoot(tester, 'othello_lobby_$mode');
+    });
+
+    // The board mid-game: felt, discs of both colours, legal-move hints and the
+    // last-move marker. Driven straight, ~14 random moves in.
+    testWidgets('othello board — $mode', (tester) async {
+      tester.view.physicalSize = const Size(760, 820);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+
+      final s = OthelloState.fresh();
+      final rng = Random(5);
+      for (var i = 0; i < 14 && s.isPlaying; i++) {
+        final m = s.legalMoves;
+        s.play(m[rng.nextInt(m.length)]);
+      }
+
+      final theme = dark
+          ? darkTheme(darkTokens(const Color(0xFF2F55C4)).accent)
+          : lightTheme(darkTokens(const Color(0xFF2F55C4)).accent);
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Builder(builder: (context) {
+          final t = PuzzleTokens.of(context);
+          return Scaffold(
+            backgroundColor: t.surface,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: OthelloBoard(
+                    state: s,
+                    feltColor: OthelloModule.feltColourByName('Green').color,
+                    darkColor: OthelloModule.discColourByName('Black').color,
+                    lightColor: OthelloModule.discColourByName('Ivory').color,
+                    interactive: true,
+                    showHints: true,
+                    onTap: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(OthelloBoard),
+          matchesGoldenFile('goldens/othello_board_$mode.png'));
+    });
+
+    // The whole match screen (pass-and-play, opening position): teal app bar,
+    // score line, felt board with hints, and the turn pill.
+    testWidgets('othello match — $mode', (tester) async {
+      await services.settings.set(
+          SettingsStore.kThemeMode, dark ? 'dark' : 'light');
+      tester.view.physicalSize = const Size(750, 1624);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+
+      final module = installedModules.whereType<OthelloModule>().first;
+      await tester.pumpWidget(ServicesScope(
+        services: services,
+        child: MaterialApp(
+          theme: dark
+              ? darkTheme(darkTokens(const Color(0xFF2F55C4)).accent)
+              : lightTheme(darkTokens(const Color(0xFF2F55C4)).accent),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: OthelloMatch(module: module, mode: OthelloMode.pass),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(OthelloMatch),
+          matchesGoldenFile('goldens/othello_match_$mode.png'));
     });
 
     // §6 asks for the mid-star-pop frame as well as the settled one, and it is
