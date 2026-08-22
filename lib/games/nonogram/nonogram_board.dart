@@ -226,9 +226,16 @@ class _NonogramBoardState extends State<NonogramBoard> {
         // bigger than it needs to be. A 20x20 fitted to a phone came out at
         // 13dp with clue numbers to match — the grid scrolls, so shrinking it
         // that far bought nothing and cost legibility.
+        // The "Tile size" setting scales the whole grid (cells and clue
+        // numbers) up; it already sits in a two-axis scroll view — with scroll
+        // suppressed only while a paint is in progress — so a bigger board just
+        // scrolls.
+        final scale = tileScaleFor(widget.module.shell
+            .settingValue<String>(widget.module.id, tileSizeSetting));
         final cell = (available /
-                (totalCols > totalRows ? totalCols : totalRows))
-            .clamp(26.0, 56.0);
+                    (totalCols > totalRows ? totalCols : totalRows))
+                .clamp(26.0, 56.0) *
+            scale;
 
         // Clue numbers do not need a whole square each. At 20x20 the widest
         // row clue is eight numbers, which at a full cell was 208dp of a 375dp

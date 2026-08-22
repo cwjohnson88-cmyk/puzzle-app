@@ -187,7 +187,8 @@ class NonogramModule extends LadderModule {
       ];
 
   @override
-  List<GameSetting> get settings => const [autoCross, dimCompletedClues];
+  List<GameSetting> get settings =>
+      const [tileSizeSetting, autoCross, dimCompletedClues];
 }
 
 /// Exposes the generator's clue derivation to the module without making it

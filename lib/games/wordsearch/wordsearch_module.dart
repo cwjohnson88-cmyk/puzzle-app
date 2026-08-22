@@ -188,5 +188,6 @@ class WordSearchModule extends LadderModule {
       ];
 
   @override
-  List<GameSetting> get settings => const [highlightFound, showWordLengths];
+  List<GameSetting> get settings =>
+      const [tileSizeSetting, highlightFound, showWordLengths];
 }

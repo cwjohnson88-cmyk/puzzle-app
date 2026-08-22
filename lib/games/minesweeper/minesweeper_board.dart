@@ -207,7 +207,11 @@ class _MinesweeperBoardState extends State<MinesweeperBoard> {
         final fitted = ((constraints.maxHeight - Space.md * 2) / h)
             .clamp(minTap, 40.0)
             .toDouble();
-        final size = cell < fitted ? cell : fitted;
+        // The "Tile size" setting scales the cell up; the board already sits in
+        // a two-axis scroll view, so a bigger board simply scrolls.
+        final scale = tileScaleFor(widget.module.shell
+            .settingValue<String>(widget.module.id, tileSizeSetting));
+        final size = (cell < fitted ? cell : fitted) * scale;
 
         return Center(
           child: SingleChildScrollView(

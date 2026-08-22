@@ -226,6 +226,7 @@ class SudokuModule extends LadderModule {
 
   @override
   List<GameSetting> get settings => const [
+        tileSizeSetting,
         highlightSameDigit,
         showPencilMarks,
         autoRemoveCandidates,

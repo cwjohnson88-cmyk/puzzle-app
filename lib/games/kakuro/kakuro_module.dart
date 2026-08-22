@@ -258,5 +258,6 @@ class KakuroModule extends LadderModule {
       ];
 
   @override
-  List<GameSetting> get settings => const [showRunTotals, highlightRun];
+  List<GameSetting> get settings =>
+      const [tileSizeSetting, showRunTotals, highlightRun];
 }

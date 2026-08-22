@@ -682,6 +682,27 @@ void main() {
           matchesGoldenFile('goldens/othello_match_$mode.png'));
     });
 
+    // The "Tile size" setting at its largest, so the scale-up is visible.
+    testWidgets('tile size, cryptogram larger — $mode', (tester) async {
+      await services.settings
+          .setGameSetting('cryptogram', tileSizeSetting, 'Larger');
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Cryptogram');
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+      await shoot(tester, 'tilesize_cryptogram_$mode');
+    });
+
+    testWidgets('tile size, minesweeper larger — $mode', (tester) async {
+      await services.settings
+          .setGameSetting('minesweeper', tileSizeSetting, 'Larger');
+      await pumpPhone(tester, dark: dark);
+      await openGame(tester, 'Minesweeper');
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+      await shoot(tester, 'tilesize_minesweeper_$mode');
+    });
+
     // §6 asks for the mid-star-pop frame as well as the settled one, and it is
     // the only capture that shows the stagger is real rather than three stars
     // arriving at once: at 900 ms star 1 is two thirds through its pop, star 2

@@ -136,8 +136,10 @@ class _WordSearchBoardState extends State<WordSearchBoard> {
             ? constraints.maxHeight
             : constraints.maxWidth;
         final side = (gridBox - Space.md * 2).clamp(120.0, 720.0);
+        final scale = tileScaleFor(widget.module.shell
+            .settingValue<String>(widget.module.id, tileSizeSetting));
 
-        final grid = _buildGrid(t, side);
+        final grid = _buildGrid(t, side, scale);
         final list = _WordList(
           state: _state,
           tokens: t,
@@ -167,7 +169,7 @@ class _WordSearchBoardState extends State<WordSearchBoard> {
     );
   }
 
-  Widget _buildGrid(PuzzleTokens t, double side) {
+  Widget _buildGrid(PuzzleTokens t, double side, double scale) {
     final size = _state.size;
     final cellSize = side / size;
     final highlightFound = _setting(WordSearchModule.highlightFound);
@@ -231,6 +233,7 @@ class _WordSearchBoardState extends State<WordSearchBoard> {
                             key: ValueKey('ws-cell-${r * size + c}'),
                             letter: _state.grid[r * size + c],
                             tokens: t,
+                            scale: scale,
                             selected: selection.contains(r * size + c),
                             found: foundCells.contains(r * size + c),
                             hinted: _state.hinted.contains(r * size + c),
@@ -250,6 +253,7 @@ class _WordSearchBoardState extends State<WordSearchBoard> {
 class _LetterCell extends StatelessWidget {
   final String letter;
   final PuzzleTokens tokens;
+  final double scale;
   final bool selected;
   final bool found;
   final bool hinted;
@@ -258,6 +262,7 @@ class _LetterCell extends StatelessWidget {
     super.key,
     required this.letter,
     required this.tokens,
+    required this.scale,
     required this.selected,
     required this.found,
     required this.hinted,
@@ -289,7 +294,7 @@ class _LetterCell extends StatelessWidget {
             child: Text(
               letter.toUpperCase(),
               style: Type.cellDigit.copyWith(
-                fontSize: 18,
+                fontSize: 18 * scale,
                 color: selected ? tokens.surface : tokens.textPrimary,
               ),
             ),

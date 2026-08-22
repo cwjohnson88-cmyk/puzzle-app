@@ -236,12 +236,14 @@ void main() {
       expect(keys, isNot(contains('highlight_duplicates')),
           reason: 'red-means-wrong made it an invisible no-op; it was retired');
       expect(keys, containsAll(<String>[
+        'tile_size',
         'highlight_same_digit',
         'show_pencil_marks',
         'auto_remove_candidates',
       ]));
       // Every remaining setting has a reader — the standing audit question.
-      expect(keys.length, 3);
+      // (tile_size is read by the board to scale the digits.)
+      expect(keys.length, 4);
     });
 
     Future<GameSession> session(String tier, int seed) async => module

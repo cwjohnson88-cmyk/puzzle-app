@@ -46,6 +46,28 @@ class GameSetting {
   String storageKey(String gameId) => '$gameId.$key';
 }
 
+/// A shared per-game control for scaling up a board's glyphs and cells, so they
+/// are easier to read and tap. A game that wants it just adds [tileSizeSetting]
+/// to its [GameModule.settings] and multiplies its cell/glyph sizing by
+/// [tileScaleFor] of the stored value. Settings are namespaced by game id, so
+/// each game keeps its own choice. The boards already sit in scroll views, so a
+/// larger board simply scrolls.
+const GameSetting tileSizeSetting = GameSetting(
+  key: 'tile_size',
+  label: 'Tile size',
+  type: SettingType.choice,
+  defaultValue: 'Normal',
+  choices: ['Normal', 'Large', 'Larger'],
+);
+
+/// The scale factor for a [tileSizeSetting] choice. 1.0 leaves a board exactly
+/// as it was, so the default changes nothing.
+double tileScaleFor(Object? choice) => switch (choice) {
+      'Larger' => 1.4,
+      'Large' => 1.2,
+      _ => 1.0,
+    };
+
 /// What a free-play module shows on its home tile in place of ladder progress.
 class FreePlayProgress {
   final int sessionCount;

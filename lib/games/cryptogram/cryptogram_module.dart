@@ -187,5 +187,6 @@ class CryptogramModule extends LadderModule {
       ];
 
   @override
-  List<GameSetting> get settings => const [showFrequencies, flagConflicts];
+  List<GameSetting> get settings =>
+      const [tileSizeSetting, showFrequencies, flagConflicts];
 }

@@ -365,6 +365,8 @@ class _SudokuBoardState extends State<SudokuBoard> {
             settleToken: _settleToken,
             settleEnabled: _settleCorrect && !reduced,
             reduced: reduced,
+            scale: tileScaleFor(_module.shell
+                .settingValue<String>(_module.id, tileSizeSetting)),
             onTap: _select,
           );
           final pad = _NumberPad(
@@ -514,6 +516,7 @@ class _Grid extends StatelessWidget {
   final int settleToken;
   final bool settleEnabled;
   final bool reduced;
+  final double scale;
   final ValueChanged<int> onTap;
 
   const _Grid({
@@ -527,6 +530,7 @@ class _Grid extends StatelessWidget {
     required this.settleToken,
     required this.settleEnabled,
     required this.reduced,
+    required this.scale,
     required this.onTap,
   });
 
@@ -574,6 +578,7 @@ class _Grid extends StatelessWidget {
                                     r * 9 + c == settleCell ? settleToken : 0,
                                 settleEnabled: settleEnabled,
                                 reduced: reduced,
+                                scale: scale,
                                 onTap: onTap,
                               ),
                             ),
@@ -660,6 +665,7 @@ class _Cell extends StatefulWidget {
   final int settleToken;
   final bool settleEnabled;
   final bool reduced;
+  final double scale;
   final ValueChanged<int> onTap;
 
   const _Cell({
@@ -674,6 +680,7 @@ class _Cell extends StatefulWidget {
     required this.settleToken,
     required this.settleEnabled,
     required this.reduced,
+    required this.scale,
     required this.onTap,
   });
 
@@ -829,8 +836,12 @@ class _CellState extends State<_Cell> {
           // §4.34: the primary glyph occupies ~60% of its cell height. A
           // figure is about 0.72 em tall in a grotesque, so the point size is
           // the glyph height divided by that — measured, not guessed, and it
-          // scales with the board instead of being pinned at 24.
-          fontSize: widget.side * Type.glyphOfCell / _figureOfEm,
+          // scales with the board instead of being pinned at 24. The "Tile size"
+          // setting lifts that fraction, capped at 0.82 of the cell so a bigger
+          // digit still never touches the cell edges.
+          fontSize: widget.side *
+              (Type.glyphOfCell * widget.scale).clamp(0.0, 0.82) /
+              _figureOfEm,
           height: 1,
           fontWeight: weight,
           color: textColor,

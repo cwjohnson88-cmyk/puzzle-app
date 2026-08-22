@@ -126,6 +126,10 @@ class _CryptogramBoardState extends State<CryptogramBoard> {
   @override
   Widget build(BuildContext context) {
     final t = PuzzleTokens.of(context);
+    final scale = tileScaleFor(
+      widget.module.shell
+          .settingValue<String>(widget.module.id, tileSizeSetting),
+    );
 
     return Focus(
       focusNode: _focus,
@@ -136,12 +140,13 @@ class _CryptogramBoardState extends State<CryptogramBoard> {
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(Space.md),
-              child: _buildText(t),
+              child: _buildText(t, scale),
             ),
           ),
           _Keyboard(
             state: _state,
             tokens: t,
+            scale: scale,
             onLetter: _assign,
             onClear: _clear,
           ),
@@ -150,7 +155,7 @@ class _CryptogramBoardState extends State<CryptogramBoard> {
     );
   }
 
-  Widget _buildText(PuzzleTokens t) {
+  Widget _buildText(PuzzleTokens t, double scale) {
     final words = _splitIntoWords(_state.cipherText);
     final showCounts = _setting(CryptogramModule.showFrequencies);
     final flagConflicts = _setting(CryptogramModule.flagConflicts);
@@ -180,6 +185,7 @@ class _CryptogramBoardState extends State<CryptogramBoard> {
                   cipherLetter: ch,
                   state: _state,
                   tokens: t,
+                  scale: scale,
                   showCount: showCounts,
                   conflicted: duplicates.contains(_state.guesses[ch]),
                   onTap: _select,
@@ -200,6 +206,7 @@ class _LetterTile extends StatelessWidget {
   final String cipherLetter;
   final CryptogramState state;
   final PuzzleTokens tokens;
+  final double scale;
   final bool showCount;
   final bool conflicted;
   final ValueChanged<String> onTap;
@@ -208,6 +215,7 @@ class _LetterTile extends StatelessWidget {
     required this.cipherLetter,
     required this.state,
     required this.tokens,
+    required this.scale,
     required this.showCount,
     required this.conflicted,
     required this.onTap,
@@ -222,7 +230,7 @@ class _LetterTile extends StatelessWidget {
         child: Text(
           cipherLetter,
           style: Type.cellDigit.copyWith(
-            fontSize: 18,
+            fontSize: 18 * scale,
             color: tokens.textSecondary,
           ),
         ),
@@ -242,13 +250,13 @@ class _LetterTile extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => onTap(cipherLetter),
       child: Container(
-        width: 22,
+        width: 22 * scale,
         margin: const EdgeInsets.symmetric(horizontal: 1),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: 26,
+              height: 26 * scale,
               child: Container(
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -267,7 +275,7 @@ class _LetterTile extends StatelessWidget {
                 child: Text(
                   guess?.toUpperCase() ?? '',
                   style: Type.cellDigit.copyWith(
-                    fontSize: 17,
+                    fontSize: 17 * scale,
                     color: conflicted ? tokens.error : tokens.textPrimary,
                   ),
                 ),
@@ -279,7 +287,7 @@ class _LetterTile extends StatelessWidget {
                   ? '${cipherLetter.toUpperCase()}${state.occurrencesOf(cipherLetter)}'
                   : cipherLetter.toUpperCase(),
               style: TextStyle(
-                fontSize: 9,
+                fontSize: 9 * scale,
                 color: tokens.textSecondary,
                 fontFeatures: Type.tabular,
               ),
@@ -294,12 +302,14 @@ class _LetterTile extends StatelessWidget {
 class _Keyboard extends StatelessWidget {
   final CryptogramState state;
   final PuzzleTokens tokens;
+  final double scale;
   final ValueChanged<String> onLetter;
   final VoidCallback onClear;
 
   const _Keyboard({
     required this.state,
     required this.tokens,
+    required this.scale,
     required this.onLetter,
     required this.onClear,
   });
@@ -322,6 +332,7 @@ class _Keyboard extends StatelessWidget {
                 key: ValueKey('crypto-key-$letter'),
                 label: letter.toUpperCase(),
                 tokens: tokens,
+                scale: scale,
                 dimmed: used.contains(letter),
                 onTap: () => onLetter(letter),
               ),
@@ -330,6 +341,7 @@ class _Keyboard extends StatelessWidget {
               label: 'Clear',
               icon: Icons.backspace_outlined,
               tokens: tokens,
+              scale: scale,
               dimmed: false,
               onTap: onClear,
             ),
@@ -347,6 +359,7 @@ class _Key extends StatelessWidget {
   /// any face that lacks the glyph, and the app ships no font fallback.
   final IconData? icon;
   final PuzzleTokens tokens;
+  final double scale;
   final bool dimmed;
   final VoidCallback onTap;
 
@@ -354,6 +367,7 @@ class _Key extends StatelessWidget {
     super.key,
     required this.label,
     required this.tokens,
+    required this.scale,
     required this.dimmed,
     required this.onTap,
     this.icon,
@@ -368,8 +382,8 @@ class _Key extends StatelessWidget {
         onTap: onTap,
         borderRadius: Radii.smallAll,
         child: Container(
-          width: 32,
-          height: 34,
+          width: 32 * scale,
+          height: 34 * scale,
           decoration: BoxDecoration(
             borderRadius: Radii.smallAll,
             border: Border.all(color: tokens.gridLine),
@@ -378,14 +392,14 @@ class _Key extends StatelessWidget {
             child: icon != null
                 ? Icon(
                     icon,
-                    size: 18,
+                    size: 18 * scale,
                     color: dimmed ? tokens.textDisabled : tokens.textPrimary,
                     semanticLabel: label,
                   )
                 : Text(
                     label,
                     style: Type.cellDigit.copyWith(
-                      fontSize: 15,
+                      fontSize: 15 * scale,
                       color: dimmed ? tokens.textDisabled : tokens.textPrimary,
                     ),
                   ),

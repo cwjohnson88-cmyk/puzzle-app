@@ -175,5 +175,6 @@ class MinesweeperModule extends LadderModule {
       ];
 
   @override
-  List<GameSetting> get settings => const [flagFirst, chordTap];
+  List<GameSetting> get settings =>
+      const [tileSizeSetting, flagFirst, chordTap];
 }

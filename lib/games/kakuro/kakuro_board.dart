@@ -234,6 +234,10 @@ class _KakuroBoardState extends State<KakuroBoard> {
           final side =
               (constraints.biggest.shortestSide - Space.md * 2).clamp(160.0, 620.0);
           final cell = side / size;
+          // Scales up the entered digit (and the pad); the grid stays fitted to
+          // the screen, and the digit sits in a FittedBox so it never overflows.
+          final scale = tileScaleFor(widget.module.shell
+              .settingValue<String>(widget.module.id, tileSizeSetting));
 
           return Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -263,6 +267,7 @@ class _KakuroBoardState extends State<KakuroBoard> {
                                   state: _state,
                                   tokens: t,
                                   cell: cell,
+                                  scale: scale,
                                   selected: selected == r * size + c,
                                   inRun: runCells.contains(r * size + c),
                                   onTap: _select,
@@ -298,6 +303,7 @@ class _KakuroCell extends StatelessWidget {
   final KakuroState state;
   final PuzzleTokens tokens;
   final double cell;
+  final double scale;
   final bool selected;
   final bool inRun;
   final ValueChanged<int> onTap;
@@ -307,6 +313,7 @@ class _KakuroCell extends StatelessWidget {
     required this.state,
     required this.tokens,
     required this.cell,
+    required this.scale,
     required this.selected,
     required this.inRun,
     required this.onTap,
@@ -371,7 +378,7 @@ class _KakuroCell extends StatelessWidget {
                   child: Text(
                     '$value',
                     style: Type.cellDigit.copyWith(
-                      fontSize: cell * 0.55,
+                      fontSize: cell * 0.55 * scale,
                       color: wrong ? tokens.error : tokens.accent,
                     ),
                   ),
