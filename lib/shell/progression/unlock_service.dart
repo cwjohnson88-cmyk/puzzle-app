@@ -1,3 +1,4 @@
+import '../owner_unlock.dart';
 import '../persistence/db.dart';
 import '../registry/game_module.dart';
 import 'ladder.dart';
@@ -11,6 +12,7 @@ class UnlockService {
   /// Tier 1 is always open. Every later tier needs the previous tier at 60%
   /// weighted progress AND 30% actually completed.
   Future<bool> isTierUnlocked(LadderModule module, TierId tier) async {
+    if (OwnerUnlock.enabled) return true;
     final index = module.tiers.indexWhere((t) => t.id == tier);
     if (index <= 0) return true;
     final prev = module.tiers[index - 1];
@@ -46,9 +48,16 @@ class UnlockService {
       final row = stored[i];
       if (row != null) {
         // A stored row that says 'locked' is stale bookkeeping; recompute.
-        final status = row.status == LevelStatus.locked
-            ? (previousCleared ? LevelStatus.unlocked : LevelStatus.locked)
-            : row.status;
+        // Creator builds treat every unplayed level as open.
+        final LevelStatus status;
+        if (row.status == LevelStatus.completed ||
+            row.status == LevelStatus.skipped) {
+          status = row.status;
+        } else if (OwnerUnlock.enabled || previousCleared) {
+          status = LevelStatus.unlocked;
+        } else {
+          status = LevelStatus.locked;
+        }
         out.add(LevelProgress(
           tier: tier,
           levelIndex: i,
@@ -63,7 +72,9 @@ class UnlockService {
         out.add(LevelProgress(
           tier: tier,
           levelIndex: i,
-          status: previousCleared ? LevelStatus.unlocked : LevelStatus.locked,
+          status: (OwnerUnlock.enabled || previousCleared)
+              ? LevelStatus.unlocked
+              : LevelStatus.locked,
           stars: 0,
           bestTime: null,
           generatorVersion: module.generatorVersion,

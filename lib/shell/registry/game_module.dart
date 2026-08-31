@@ -317,6 +317,10 @@ abstract class GameModule {
 
   List<GameSetting> get settings => const [];
 
+  /// Progress that is stored as a setting but is not an option (computer
+  /// ladder rungs, an in-progress match). Reset progress must clear these too.
+  List<GameSetting> get progressSettings => const [];
+
   /// May the player have several sessions of this game open at once?
   /// True for jigsaw only. Drives the sessions table constraint (§6).
   bool get supportsConcurrentSessions => false;

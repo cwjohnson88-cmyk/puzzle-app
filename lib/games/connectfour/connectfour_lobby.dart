@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../shell/registry/game_module.dart';
@@ -25,7 +27,43 @@ class ConnectFourLobby extends StatefulWidget {
 class _ConnectFourLobbyState extends State<ConnectFourLobby> {
   ConnectFourModule get _module => widget.module;
 
+  bool _resumeChecked = false;
+  bool _pendingResume = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // On the first build, if a game was left in progress, go straight back into
+    // it rather than making the player pick a mode again. Backing out of the
+    // match lands here on the normal lobby, where a new game can be started.
+    if (_resumeChecked) return;
+    _resumeChecked = true;
+    final saved = _module.loadSavedMatch();
+    if (saved == null) return;
+    final data = jsonDecode(saved) as Map<String, dynamic>;
+    setState(() => _pendingResume = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resume(data));
+  }
+
+  Future<void> _resume(Map<String, dynamic> data) async {
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ConnectFourMatch(
+          module: _module,
+          mode: C4Mode.values[(data['mode'] as int?) ?? 0],
+          aiLevel: (data['ai'] as int?) ?? 1,
+          resumeState: data,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _pendingResume = false);
+  }
+
   Future<void> _play(C4Mode mode, {int level = 1}) async {
+    // Starting a fresh game replaces any in-progress one.
+    await _module.clearSavedMatch();
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ConnectFourMatch(
@@ -41,6 +79,10 @@ class _ConnectFourLobbyState extends State<ConnectFourLobby> {
 
   @override
   Widget build(BuildContext context) {
+    // While a resume is queued, show nothing rather than flash the lobby before
+    // the saved match slides in over it.
+    if (_pendingResume) return const SizedBox.shrink();
+
     final t = PuzzleTokens.of(context);
     final id = GameIdentities.byId(_module.id);
 

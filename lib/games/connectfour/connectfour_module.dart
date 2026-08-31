@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shell/owner_unlock.dart';
 import '../../shell/registry/game_module.dart';
 import 'connectfour_lobby.dart';
 
@@ -143,7 +144,8 @@ class ConnectFourModule extends FreePlayModule {
 
   int clearedLevels() => shell.settingValue<int>(id, _clearedLevel);
 
-  bool isLevelUnlocked(int level) => level <= clearedLevels() + 1;
+  bool isLevelUnlocked(int level) =>
+      OwnerUnlock.enabled || level <= clearedLevels() + 1;
 
   bool isLevelCleared(int level) => level <= clearedLevels();
 
@@ -152,6 +154,30 @@ class ConnectFourModule extends FreePlayModule {
     if (level <= clearedLevels()) return;
     await shell.setSettingValue(id, _clearedLevel, level);
   }
+
+  // ---------------------------------------------------- saved match (resume)
+
+  /// The in-progress match, as a JSON string, so a two-player game survives
+  /// leaving the app, switching games or shutting the phone off. Not a visible
+  /// option — like [_clearedLevel] it just rides the settings store. Empty
+  /// means there is nothing to resume.
+  static const _savedMatch = GameSetting(
+    key: 'saved_match',
+    label: 'Saved match',
+    type: SettingType.choice,
+    defaultValue: '',
+  );
+
+  /// The saved match JSON, or null if there is none to resume.
+  String? loadSavedMatch() {
+    final raw = shell.settingValue<String>(id, _savedMatch);
+    return raw.isEmpty ? null : raw;
+  }
+
+  Future<void> saveMatch(String json) =>
+      shell.setSettingValue(id, _savedMatch, json);
+
+  Future<void> clearSavedMatch() => shell.setSettingValue(id, _savedMatch, '');
 
   // ---------------------------------------------------------- module surface
 
@@ -189,6 +215,9 @@ class ConnectFourModule extends FreePlayModule {
 
   @override
   List<GameSetting> get settings => const [boardColour, coinOne, coinTwo];
+
+  @override
+  List<GameSetting> get progressSettings => const [_clearedLevel, _savedMatch];
 
   @override
   String get objective =>

@@ -207,7 +207,10 @@ void main() {
           as SudokuState;
 
   /// Taps a game's home tile, scrolling it into view first. On a phone the
-  /// later games sit below the fold.
+  /// later games sit below the fold — and the lazy grid builds a tile just past
+  /// the fold without it being *visible*, so `find` succeeds while the tile's
+  /// centre is off-screen and the tap misses. ensureVisible covers that case;
+  /// scrollUntilVisible covers a tile not built at all.
   Future<void> openGame(WidgetTester tester, String name) async {
     final tile = find.text(name);
     if (tile.evaluate().isEmpty) {
@@ -218,6 +221,8 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
     await tester.tap(tile);
     await tester.pumpAndSettle();
   }

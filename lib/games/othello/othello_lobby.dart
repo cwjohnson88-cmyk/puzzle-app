@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../shell/registry/game_module.dart';
@@ -20,7 +22,42 @@ class OthelloLobby extends StatefulWidget {
 class _OthelloLobbyState extends State<OthelloLobby> {
   OthelloModule get _module => widget.module;
 
+  bool _resumeChecked = false;
+  bool _pendingResume = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Go straight back into a game left in progress rather than making the
+    // player pick a mode again. Backing out lands on the normal lobby.
+    if (_resumeChecked) return;
+    _resumeChecked = true;
+    final saved = _module.loadSavedMatch();
+    if (saved == null) return;
+    final data = jsonDecode(saved) as Map<String, dynamic>;
+    setState(() => _pendingResume = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resume(data));
+  }
+
+  Future<void> _resume(Map<String, dynamic> data) async {
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => OthelloMatch(
+          module: _module,
+          mode: OthelloMode.values[(data['mode'] as int?) ?? 0],
+          aiLevel: (data['ai'] as int?) ?? 1,
+          resumeState: data,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _pendingResume = false);
+  }
+
   Future<void> _play(OthelloMode mode, {int level = 1}) async {
+    // Starting a fresh game replaces any in-progress one.
+    await _module.clearSavedMatch();
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => OthelloMatch(module: _module, mode: mode, aiLevel: level),
@@ -31,6 +68,9 @@ class _OthelloLobbyState extends State<OthelloLobby> {
 
   @override
   Widget build(BuildContext context) {
+    // While a resume is queued, show nothing rather than flash the lobby.
+    if (_pendingResume) return const SizedBox.shrink();
+
     final t = PuzzleTokens.of(context);
     final id = GameIdentities.byId(_module.id);
 

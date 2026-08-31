@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -24,6 +26,10 @@ class ConnectFourMatch extends StatefulWidget {
   /// 1..[ConnectFourModule.levelCount], only meaningful in [C4Mode.ai].
   final int aiLevel;
 
+  /// A saved match to resume (board, scores, whose turn), from
+  /// [ConnectFourModule.loadSavedMatch]. Null starts a fresh sitting.
+  final Map<String, dynamic>? resumeState;
+
   /// Tests set this true to run the search inline instead of spawning a real
   /// isolate, which never completes inside a widget test's fake-async zone.
   static bool debugSyncThink = false;
@@ -33,6 +39,7 @@ class ConnectFourMatch extends StatefulWidget {
     required this.module,
     required this.mode,
     this.aiLevel = 1,
+    this.resumeState,
   });
 
   @override
@@ -40,7 +47,7 @@ class ConnectFourMatch extends StatefulWidget {
 }
 
 class _ConnectFourMatchState extends State<ConnectFourMatch>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const Duration _dropDuration = Duration(milliseconds: 340);
   static const Duration _thinkPause = Duration(milliseconds: 450);
 
@@ -100,15 +107,59 @@ class _ConnectFourMatchState extends State<ConnectFourMatch>
       duration: const Duration(milliseconds: 900),
     )..addListener(() => setState(() {}));
 
-    _state = ConnectFourState.fresh(first: _startingPlayer);
+    final resume = widget.resumeState;
+    if (resume != null) {
+      _state = ConnectFourState.fromJson(
+        (resume['state'] as Map).cast<String, dynamic>(),
+      );
+      _startingPlayer = resume['starting'] as int? ?? 1;
+      _winsOne = resume['w1'] as int? ?? 0;
+      _winsTwo = resume['w2'] as int? ?? 0;
+      _draws = resume['draws'] as int? ?? 0;
+    } else {
+      _state = ConnectFourState.fresh(first: _startingPlayer);
+    }
+
+    WidgetsBinding.instance.addObserver(this);
+    // A resumed game may be waiting on the computer's move; a fresh AI game may
+    // have the computer moving first. Either way, kick it off after first paint.
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeStartComputer());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _dropCtrl.dispose();
     _winCtrl.dispose();
     super.dispose();
+  }
+
+  /// Save (or clear) the sitting whenever the app is backgrounded, so leaving —
+  /// switching apps, locking the phone, being killed — never loses a game in
+  /// progress. Saving also happens after every move, so this is belt-and-braces.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _persist();
+  }
+
+  /// Writes the current sitting to the module's saved-match slot while a game is
+  /// in progress, and clears it once the game is over (nothing to resume).
+  void _persist() {
+    if (!mounted) return;
+    if (_state.isPlaying) {
+      _module.saveMatch(jsonEncode({
+        'v': 1,
+        'mode': widget.mode.index,
+        'ai': widget.aiLevel,
+        'starting': _startingPlayer,
+        'w1': _winsOne,
+        'w2': _winsTwo,
+        'draws': _draws,
+        'state': _state.toJson(),
+      }));
+    } else {
+      _module.clearSavedMatch();
+    }
   }
 
   bool get _reduced => MediaQuery.of(context).disableAnimations;
@@ -164,6 +215,9 @@ class _ConnectFourMatchState extends State<ConnectFourMatch>
   }
 
   void _afterMove() {
+    // Persist after every move (clears itself once the game is over), so the
+    // saved state is always the latest position even if the phone is killed.
+    _persist();
     if (_state.isOver) {
       _onGameOver();
       return;

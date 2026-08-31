@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Adaptive launcher icon ground: white field behind the quilt. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Launch window + Android-12 splash ground. Identical to the Flutter
+         splash's own background (_bg in splash_screen.dart), so tapping the
+         icon opens straight into the dark launch screen with no white flash. -->
+    <color name="splash_bg">#0F1424</color>
+</resources>

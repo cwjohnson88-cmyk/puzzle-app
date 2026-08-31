@@ -333,14 +333,18 @@ abstract final class GameIdentities {
     sunburstRay: Color(0xFF328A56), // 1.20
   );
 
+  /// Minesweeper's board is the classic light-grey field of covered cells with
+  /// a RED mine — that is the launcher-icon tile too, so the identity matches
+  /// it: an Ash-grey light field with a dark ink (like Gold and Cyan). The red
+  /// stays as the identity ink, the colour of the mine itself.
   static const minesweeper = GameIdentity(
     id: 'minesweeper',
-    label: 'Crimson',
-    inkLight: Color(0xFFB3122B), // 6.91 / 6.40
-    inkDark: Color(0xFFFF8A92), // 8.30 / 7.37
-    field: Color(0xFFC8102E),
-    onField: Color(0xFFFFFFFF), // 5.88
-    sunburstRay: Color(0xFFD91E3C), // 1.18
+    label: 'Ash',
+    inkLight: Color(0xFFB3122B), // red mine, 6.9 on #FFFFFF
+    inkDark: Color(0xFFFF8A92), // 8.3 on #121212
+    field: Color(0xFFD7DAE0),
+    onField: Color(0xFF101014), // dark ink on the light field, ~14:1
+    sunburstRay: Color(0xFFC2C6CE), // 1.23 vs the grey field
   );
 
   static const cryptogram = GameIdentity(
@@ -363,44 +367,49 @@ abstract final class GameIdentities {
     sunburstRay: Color(0xFF2E70D8), // 1.19
   );
 
-  /// Connect Four's board is classic blue, but blue is already Jigsaw's — and
-  /// §2.2 asks that the tile be nameable by colour with the label covered — so
-  /// its identity is Rose. The in-game board colour is the player's to choose
-  /// anyway; this is only the home tile and app-bar brand.
+  /// Connect Four's board is classic blue (blue is already Jigsaw's), and its
+  /// checkers are the traditional red and yellow — so the identity tile must
+  /// avoid all three, and especially red, to stay legible against the pieces.
+  /// Its identity is Grape: distinct from Nonogram's cooler Violet with the
+  /// label covered (§2.2). The in-game board colour is the player's to choose
+  /// anyway; this is the home tile, the app-bar brand and the launcher icon.
   static const connectfour = GameIdentity(
     id: 'connectfour',
-    label: 'Rose',
-    inkLight: Color(0xFF9E2A61), // 5.6 on #FFFFFF
-    inkDark: Color(0xFFE98BB8), // 7.7 on #121212
-    field: Color(0xFFB03A6E),
-    onField: Color(0xFFFFFFFF), // 5.69
-    sunburstRay: Color(0xFFBE4A7E), // 1.21
+    label: 'Grape',
+    inkLight: Color(0xFF713BA8), // 7.2 on #FFFFFF
+    inkDark: Color(0xFFC2A0E6), // 8.2 on #121212
+    field: Color(0xFF7B3FB0),
+    onField: Color(0xFFFFFFFF), // 6.57
+    sunburstRay: Color(0xFF8B4FC0), // 1.25
   );
 
-  /// Othello's felt is green, but Kakuro already owns green (and Word Search
-  /// owns light cyan), so its identity is a deep Teal — distinct from both with
-  /// the label covered (§2.2). The felt colour is the player's to change anyway.
+  /// Othello's felt is the classic green, and that is the launcher-icon tile
+  /// too, so the identity matches it. Kakuro also owns a green, so the two sit
+  /// apart in the home order (§2.2) rather than being forced to different hues.
   static const othello = GameIdentity(
     id: 'othello',
-    label: 'Teal',
-    inkLight: Color(0xFF0A6666), // ~5.9 on #FFFFFF
-    inkDark: Color(0xFF5CC7C7), // ~8.9 on #121212
-    field: Color(0xFF0B7070),
-    onField: Color(0xFFFFFFFF), // 5.87
-    sunburstRay: Color(0xFF0D8080), // 1.23
+    label: 'Felt',
+    inkLight: Color(0xFF157040), // ~5.6 on #FFFFFF
+    inkDark: Color(0xFF5AC98A), // ~9 on #121212
+    field: Color(0xFF157A45),
+    onField: Color(0xFFFFFFFF), // 5.40
+    sunburstRay: Color(0xFF1E8A50), // 1.23 vs the felt field
   );
 
-  /// Home-screen order, matching `installedModules`.
+  /// Home-screen order, matching `installedModules`. Ordered so no two
+  /// adjacent tiles share a hue family — the two greens (Kakuro, Othello) and
+  /// the two violets (Nonogram, Connect Four) are spread apart, and the three
+  /// light fields (Gold, Ash, Cyan) are distributed rather than clumped.
   static const all = <GameIdentity>[
-    sudoku,
-    nonogram,
-    kakuro,
-    minesweeper,
-    cryptogram,
-    jigsaw,
-    wordsearch,
-    connectfour,
-    othello,
+    sudoku, // gold
+    nonogram, // violet
+    kakuro, // green
+    cryptogram, // orange
+    jigsaw, // blue
+    minesweeper, // ash grey
+    othello, // felt green
+    connectfour, // grape
+    wordsearch, // cyan
   ];
 
   /// Used when a module id has no identity - the two retired fixtures

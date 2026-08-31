@@ -27,20 +27,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         children: [
           _SectionHeader('Appearance'),
-          ListTile(
-            title: const Text('Theme'),
-            trailing: DropdownButton<ThemeMode>(
-              value: s.themeMode,
-              underline: const SizedBox.shrink(),
-              onChanged: (v) async {
-                if (v == null) return;
-                await s.setThemeMode(v);
-                if (mounted) setState(() {});
-              },
-              items: const [
-                DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
-                DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
-                DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.md,
+              Space.xs,
+              Space.md,
+              Space.xs,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text('Theme', style: TextStyle(color: t.textPrimary)),
+                ),
+                SegmentedButton<ThemeMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      icon: Icon(Icons.light_mode_outlined),
+                      label: Text('Light'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      icon: Icon(Icons.dark_mode_outlined),
+                      label: Text('Dark'),
+                    ),
+                  ],
+                  selected: {_effectiveTheme(context, s)},
+                  onSelectionChanged: (sel) async {
+                    await s.setThemeMode(sel.first);
+                    if (mounted) setState(() {});
+                  },
+                ),
               ],
             ),
           ),
@@ -129,6 +147,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _set(SettingsStore s, String key, Object? value) async {
     await s.set(key, value);
     if (mounted) setState(() {});
+  }
+
+  /// The toggle offers only Light and Dark. An older stored 'system' value (or a
+  /// first run) resolves to whichever the OS is showing right now, so the control
+  /// always has exactly one segment selected and matches what is on screen.
+  ThemeMode _effectiveTheme(BuildContext context, SettingsStore s) {
+    final mode = s.themeMode;
+    if (mode == ThemeMode.system) {
+      return MediaQuery.platformBrightnessOf(context) == Brightness.dark
+          ? ThemeMode.dark
+          : ThemeMode.light;
+    }
+    return mode;
   }
 }
 
@@ -337,7 +368,10 @@ class _GameSection extends StatelessWidget {
     }
 
     await services.db.resetGame(module.id);
-    await services.settings.clearGameSettings(module.id, module.settings);
+    await services.settings.clearGameSettings(module.id, <GameSetting>[
+      ...module.settings,
+      ...module.progressSettings,
+    ]);
     onChanged();
     messenger.showSnackBar(
       SnackBar(content: Text('${module.displayName} progress reset')),

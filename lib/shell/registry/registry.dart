@@ -13,16 +13,18 @@ import 'game_module.dart';
 ///
 /// This is the only place the shell knows which games exist. Nothing in
 /// `games/` may import another game (§2) — the registry is the seam.
+// Ordered so adjacent tiles never share a hue family (see GameIdentities.all):
+// gold, violet, green, orange, blue, ash, felt-green, grape, cyan.
 final List<GameModule> installedModules = <GameModule>[
   SudokuModule(),
   NonogramModule(),
   KakuroModule(),
-  MinesweeperModule(),
   CryptogramModule(),
   JigsawModule(),
-  WordSearchModule(),
-  ConnectFourModule(),
+  MinesweeperModule(),
   OthelloModule(),
+  ConnectFourModule(),
+  WordSearchModule(),
 ];
 
 GameModule? moduleById(String id) {

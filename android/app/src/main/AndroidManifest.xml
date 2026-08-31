@@ -15,7 +15,7 @@
         tools:node="remove" />
 
     <application
-        android:label="puzzle_app"
+        android:label="Puzzle Pack"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

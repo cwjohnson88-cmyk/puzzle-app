@@ -15,7 +15,7 @@ import 'scoring/score_service.dart';
 import 'session/session_repository.dart';
 import 'theme/dark.dart';
 import 'theme/light.dart';
-import 'ui/home_screen.dart';
+import 'ui/splash_screen.dart';
 
 /// Everything the shell hands to a screen. Passed down by [ServicesScope]
 /// rather than a DI package — there is one instance for the app's lifetime.
@@ -163,7 +163,7 @@ class _PuzzleAppState extends State<PuzzleApp> with WidgetsBindingObserver {
           final isWindows = !kIsWeb && Platform.isWindows;
           return isWindows ? ExcludeSemantics(child: app) : app;
         },
-        home: const HomeScreen(),
+        home: const SplashScreen(),
       ),
     );
   }

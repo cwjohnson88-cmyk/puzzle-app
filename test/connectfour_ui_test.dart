@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,5 +108,54 @@ void main() {
     // It has moved and handed the turn back (a level-1 game cannot be over in
     // two moves).
     expect(find.text('Your turn'), findsOneWidget);
+  });
+
+  testWidgets('a game in progress is saved and resumes where it was left',
+      (tester) async {
+    await pumpMatch(tester, mode: C4Mode.pass);
+    for (final c in [3, 3, 4]) {
+      await tapColumn(tester, c);
+    }
+    // Every move persists the sitting.
+    final saved = module.loadSavedMatch();
+    expect(saved, isNotNull, reason: 'in-progress match should be saved');
+
+    // Reopen with the saved state, the way the lobby resumes it, on a fresh tree.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    final data = jsonDecode(saved!) as Map<String, dynamic>;
+    await tester.pumpWidget(ServicesScope(
+      services: services,
+      child: MaterialApp(
+        theme: lightTheme(darkTokens(const Color(0xFF2F55C4)).accent),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: ConnectFourMatch(
+          module: module,
+          mode: C4Mode.values[(data['mode'] as int?) ?? 0],
+          aiLevel: (data['ai'] as int?) ?? 1,
+          resumeState: data,
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    // The three coins are back on the resumed board.
+    final board =
+        tester.widget<ConnectFourBoard>(find.byType(ConnectFourBoard));
+    final placed = board.state.cells.where((v) => v != 0).length;
+    expect(placed, 3, reason: 'the resumed board keeps the played coins');
+  });
+
+  testWidgets('a finished game clears the saved match', (tester) async {
+    await pumpMatch(tester, mode: C4Mode.pass);
+    for (final c in [0, 0, 1, 1, 2, 2, 3]) {
+      await tapColumn(tester, c);
+    }
+    expect(find.text('Red wins!'), findsOneWidget);
+    expect(module.loadSavedMatch(), isNull,
+        reason: 'a finished game leaves nothing to resume');
   });
 }

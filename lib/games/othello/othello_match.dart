@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -19,6 +21,10 @@ class OthelloMatch extends StatefulWidget {
   final OthelloMode mode;
   final int aiLevel;
 
+  /// A saved match to resume (board, scores, whose turn), from
+  /// [OthelloModule.loadSavedMatch]. Null starts a fresh sitting.
+  final Map<String, dynamic>? resumeState;
+
   /// Tests set this true to run the search inline instead of a real isolate.
   static bool debugSyncThink = false;
 
@@ -27,6 +33,7 @@ class OthelloMatch extends StatefulWidget {
     required this.module,
     required this.mode,
     this.aiLevel = 1,
+    this.resumeState,
   });
 
   @override
@@ -34,7 +41,7 @@ class OthelloMatch extends StatefulWidget {
 }
 
 class _OthelloMatchState extends State<OthelloMatch>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const Duration _flipDuration = Duration(milliseconds: 330);
   static const Duration _thinkPause = Duration(milliseconds: 450);
 
@@ -89,14 +96,51 @@ class _OthelloMatchState extends State<OthelloMatch>
         if (s == AnimationStatus.completed) _endAnim();
       });
 
-    _state = OthelloState.fresh();
+    final resume = widget.resumeState;
+    if (resume != null) {
+      _state = OthelloState.fromJson(
+        (resume['state'] as Map).cast<String, dynamic>(),
+      );
+      _darkSlot = resume['dark'] as int? ?? _slotHuman;
+      _winsOne = resume['w1'] as int? ?? 0;
+      _winsTwo = resume['w2'] as int? ?? 0;
+    } else {
+      _state = OthelloState.fresh();
+    }
+
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeStartComputer());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _flipCtrl.dispose();
     super.dispose();
+  }
+
+  /// Save (or clear) the sitting whenever the app is backgrounded, so leaving
+  /// never loses a game in progress. Saving also happens after every move.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _persist();
+  }
+
+  void _persist() {
+    if (!mounted) return;
+    if (_state.isPlaying) {
+      _module.saveMatch(jsonEncode({
+        'v': 1,
+        'mode': widget.mode.index,
+        'ai': widget.aiLevel,
+        'dark': _darkSlot,
+        'w1': _winsOne,
+        'w2': _winsTwo,
+        'state': _state.toJson(),
+      }));
+    } else {
+      _module.clearSavedMatch();
+    }
   }
 
   bool get _reduced => MediaQuery.of(context).disableAnimations;
@@ -166,6 +210,8 @@ class _OthelloMatchState extends State<OthelloMatch>
 
   void _afterMove() {
     if (_state.opponentPassed && _state.isPlaying) _announcePass();
+    // Persist after every move (clears itself once the game is over).
+    _persist();
     if (_state.isOver) {
       _onGameOver();
       return;

@@ -5,6 +5,10 @@ independent games, and a strict product promise:
 
 > **No ads. Completely free. Fully offline — zero network calls, no network
 > permission, airplane-safe. No sign-in, no accounts, no tracking.**
+>
+> Personal **creator** builds leave every level and computer-opponent rung
+> open (`OWNER_UNLOCK` defaults on). Store builds must pass
+> `--dart-define=OWNER_UNLOCK=false` so the play-to-unlock ladder applies.
 
 Everything runs on-device. There is no analytics, no crash reporting, and no
 remote config anywhere in the app — the release build declares no `INTERNET`

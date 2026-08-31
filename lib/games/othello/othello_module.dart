@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../shell/owner_unlock.dart';
 import '../../shell/registry/game_module.dart';
 import 'othello_lobby.dart';
 
@@ -118,13 +119,37 @@ class OthelloModule extends FreePlayModule {
   // --------------------------------------------------------------- progress
 
   int clearedLevels() => shell.settingValue<int>(id, _clearedLevel);
-  bool isLevelUnlocked(int level) => level <= clearedLevels() + 1;
+  bool isLevelUnlocked(int level) =>
+      OwnerUnlock.enabled || level <= clearedLevels() + 1;
   bool isLevelCleared(int level) => level <= clearedLevels();
 
   Future<void> markLevelCleared(int level) async {
     if (level <= clearedLevels()) return;
     await shell.setSettingValue(id, _clearedLevel, level);
   }
+
+  // ---------------------------------------------------- saved match (resume)
+
+  /// The in-progress match, as a JSON string, so a two-player game survives
+  /// leaving the app, switching games or shutting the phone off. Like
+  /// [_clearedLevel] it just rides the settings store; empty means nothing to
+  /// resume.
+  static const _savedMatch = GameSetting(
+    key: 'saved_match',
+    label: 'Saved match',
+    type: SettingType.choice,
+    defaultValue: '',
+  );
+
+  String? loadSavedMatch() {
+    final raw = shell.settingValue<String>(id, _savedMatch);
+    return raw.isEmpty ? null : raw;
+  }
+
+  Future<void> saveMatch(String json) =>
+      shell.setSettingValue(id, _savedMatch, json);
+
+  Future<void> clearSavedMatch() => shell.setSettingValue(id, _savedMatch, '');
 
   // ---------------------------------------------------------- module surface
 
@@ -160,6 +185,9 @@ class OthelloModule extends FreePlayModule {
 
   @override
   List<GameSetting> get settings => const [feltColour, discOne, discTwo];
+
+  @override
+  List<GameSetting> get progressSettings => const [_clearedLevel, _savedMatch];
 
   @override
   String get objective =>
